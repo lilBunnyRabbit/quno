@@ -1,1 +1,117 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Inter";
+  src: url("./assets/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* A phone with its keyboard open: the text needs the height more than the chrome does. */
+@custom-variant short (@media (max-height: 30rem));
+
+/* The brand's dark palette and the webos type and radius steps. The default palette is removed, so nothing off-brand compiles. */
+@theme {
+  --color-*: initial;
+  --color-background-darkest: oklch(0.153 0.014 230.47);
+  --color-background-darker: oklch(0.187 0.0171 230.47);
+  --color-background: oklch(0.255 0.0233 230.47);
+  --color-background-light: oklch(0.289 0.0264 230.47);
+  --color-background-lighter: oklch(0.323 0.0295 230.47);
+  --color-background-lightest: oklch(0.357 0.0326 230.47);
+  --color-foreground: oklch(0.745 0.0078 50.47);
+  --color-primary: oklch(0.745 0.0699 122.47);
+  --color-cottontail: oklch(0.949 0.0939 122.47);
+  --color-error: oklch(0.745 0.1398 30);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --tracking-heading: -0.011em;
+
+  --radius-sm: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --shadow-popover:
+    0 0.5rem 1.5rem -0.25rem color-mix(in oklch, var(--color-background-darkest) 55%, transparent),
+    0 0 0 1px color-mix(in oklch, var(--color-foreground) 16%, transparent);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pop-in: pop-in 160ms var(--ease-out);
+  --animate-sheet-in: sheet-in 200ms var(--ease-out);
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      translate: 0 100%;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply overflow-hidden bg-background font-sans text-foreground;
+  }
+
+  #app {
+    height: 100dvh;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cottontail);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: color-mix(in oklch, var(--color-foreground) 65%, transparent);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: var(--color-primary);
+    color: var(--color-background);
+  }
+
+  h1,
+  h2 {
+    letter-spacing: var(--tracking-heading);
+    text-wrap: balance;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--color-foreground) 22%, transparent) transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}

@@ -1,4 +1,34 @@
 <script lang="ts">
+  import EditScreen from "$lib/components/EditScreen.svelte";
+  import ExportScreen from "$lib/components/ExportScreen.svelte";
+  import ListScreen from "$lib/components/ListScreen.svelte";
+  import Toast from "$lib/components/Toast.svelte";
+  import WriteScreen from "$lib/components/WriteScreen.svelte";
+  import { ideas } from "$lib/ideas.svelte";
+  import { nav } from "$lib/nav.svelte";
+
+  /** `null` shows every idea, an empty string the ones without a project. */
+  let chosen = $state<string | null>(null);
+  const filter = $derived(chosen === null || ideas.list.some((idea) => idea.project === chosen) ? chosen : null);
 </script>
 
-<h1>quno</h1>
+<svelte:document
+  onvisibilitychange={() => {
+    if (!document.hidden) void ideas.load();
+  }}
+/>
+
+<main class="relative flex h-full flex-col">
+  {#if nav.page.name === "write"}
+    <WriteScreen />
+  {:else if nav.page.name === "list"}
+    <ListScreen {filter} onfilter={(project) => (chosen = project)} />
+  {:else if nav.page.name === "export"}
+    <ExportScreen {filter} onfilter={(project) => (chosen = project)} />
+  {:else}
+    {#key nav.page.id}
+      <EditScreen id={nav.page.id} />
+    {/key}
+  {/if}
+  <Toast />
+</main>

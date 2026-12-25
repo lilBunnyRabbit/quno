@@ -10,7 +10,8 @@ export default defineConfig({
     tailwindcss(),
     svelte(),
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
+      injectRegister: null,
       includeAssets: ["favicon.svg", "apple-touch-icon-180x180.png"],
       workbox: { globPatterns: ["**/*.{js,css,html,woff2,svg}"] },
       manifest: {
