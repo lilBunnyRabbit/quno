@@ -4,9 +4,8 @@ export type Page = { name: "write" } | { name: "list" } | { name: "export" } | {
 class Nav {
   page = $state.raw<Page>({ name: "write" });
 
-  start(stack: Page[] = []): void {
+  start(): void {
     history.replaceState({ name: "write" } satisfies Page, "");
-    for (const page of stack) this.open(page);
     addEventListener("popstate", ({ state }) => (this.page = (state as Page | null) ?? { name: "write" }));
   }
 

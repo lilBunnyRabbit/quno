@@ -9,20 +9,12 @@
   import IdeaEditor from "./IdeaEditor.svelte";
   import Mark from "./Mark.svelte";
 
-  let warned = false;
-
   ideas.refresh_recent();
-
-  function change(next: string) {
-    if (draft.set(next) || warned) return;
-    warned = true;
-    toasts.error("This phone can't keep a draft. Save before you close the app.");
-  }
 
   async function save(project: string) {
     const sent = draft.text;
     const idea = await ideas.add(sent, project);
-    change(draft.text.startsWith(sent) ? draft.text.slice(sent.length) : draft.text);
+    draft.set(draft.text.startsWith(sent) ? draft.text.slice(sent.length) : draft.text);
     toasts.show(idea.project ? `Saved to ${idea.project}` : "Saved", { label: "Undo", run: () => undo(idea.id, sent) });
   }
 
@@ -33,12 +25,12 @@
       toasts.error("Couldn't undo. The idea is still saved.");
       return;
     }
-    change(draft.text.trim() ? `${sent}\n\n${draft.text}` : sent);
+    draft.set(draft.text.trim() ? `${sent}\n\n${draft.text}` : sent);
   }
 </script>
 
 <IdeaEditor
-  bind:text={() => draft.text, change}
+  bind:text={() => draft.text, (next) => draft.set(next)}
   projects={ideas.recent}
   hint={ideas.recent.length ? "Tap a project to save the idea there" : "Save it as it is, or add a project"}
   save_label="Save without a project"

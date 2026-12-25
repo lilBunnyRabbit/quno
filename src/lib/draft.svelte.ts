@@ -1,3 +1,5 @@
+import { toasts } from "./toast.svelte";
+
 export interface EditDraft {
   id: string;
   text: string;
@@ -5,6 +7,8 @@ export interface EditDraft {
 
 const DRAFT = "quno.draft";
 const EDIT = "quno.edit";
+
+let warned = false;
 
 function read(key: string): string {
   try {
@@ -14,13 +18,14 @@ function read(key: string): string {
   }
 }
 
-function write(key: string, value: string): boolean {
+function write(key: string, value: string): void {
   try {
     if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
-    return true;
   } catch {
-    return false;
+    if (warned) return;
+    warned = true;
+    toasts.error("This phone can't keep unsaved text. Save before you close the app.");
   }
 }
 
@@ -28,10 +33,9 @@ function write(key: string, value: string): boolean {
 class Draft {
   text = $state(read(DRAFT));
 
-  /** False when the browser refused to store it, so closing the app would lose the text. */
-  set(text: string): boolean {
+  set(text: string): void {
     this.text = text;
-    return write(DRAFT, text);
+    write(DRAFT, text);
   }
 }
 
@@ -44,5 +48,5 @@ export function read_edit(): EditDraft | undefined {
     return undefined;
   }
 }
-export const write_edit = (draft: EditDraft): boolean => write(EDIT, JSON.stringify(draft));
-export const clear_edit = (): boolean => write(EDIT, "");
+export const write_edit = (draft: EditDraft): void => write(EDIT, JSON.stringify(draft));
+export const clear_edit = (): void => write(EDIT, "");

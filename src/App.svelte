@@ -2,7 +2,6 @@
   import EditScreen from "$lib/components/EditScreen.svelte";
   import ExportScreen from "$lib/components/ExportScreen.svelte";
   import ListScreen from "$lib/components/ListScreen.svelte";
-  import Toast from "$lib/components/Toast.svelte";
   import WriteScreen from "$lib/components/WriteScreen.svelte";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
@@ -18,7 +17,7 @@
   }}
 />
 
-<main class="relative flex h-full flex-col">
+<main class="flex h-full flex-col">
   {#if nav.page.name === "write"}
     <WriteScreen />
   {:else if nav.page.name === "list"}
@@ -26,9 +25,8 @@
   {:else if nav.page.name === "export"}
     <ExportScreen {filter} onfilter={(project) => (chosen = project)} />
   {:else}
-    {#key nav.page.id}
+    {#key nav.page}
       <EditScreen id={nav.page.id} />
     {/key}
   {/if}
-  <Toast />
 </main>

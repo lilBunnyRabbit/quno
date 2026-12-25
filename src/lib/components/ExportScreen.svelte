@@ -11,6 +11,7 @@
   import IdeaCard from "./IdeaCard.svelte";
   import ProjectFilter from "./ProjectFilter.svelte";
   import ScreenHeader from "./ScreenHeader.svelte";
+  import Toast from "./Toast.svelte";
 
   interface Props {
     filter: string | null;
@@ -77,6 +78,7 @@
   </ul>
 </div>
 
+<Toast />
 <div
   class="shrink-0 border-t border-foreground/8 bg-background-light pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
 >

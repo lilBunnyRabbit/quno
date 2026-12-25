@@ -36,6 +36,11 @@ describe("IdeaStore", () => {
     expect(store.projects.map(({ name, count }) => [name, count])).toEqual([["webos", 2]]);
   });
 
+  test("matches existing projects even when saving before the list was read", async () => {
+    await (await reopened()).add("one", "webos");
+    expect((await new IdeaStore().add("two", "Webos")).project).toBe("webos");
+  });
+
   test("editing or moving an idea makes its project the last updated", async () => {
     const store = await reopened();
     const old = await store.add("one", "webos");

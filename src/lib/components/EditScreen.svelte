@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import { resume_edit } from "$lib/resume-edit";
   import { clear_edit, read_edit, write_edit } from "$lib/draft.svelte";
+  import type { Idea } from "$lib/db";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -49,22 +51,30 @@
     finish();
     toasts.show("Idea deleted", {
       label: "Undo",
-      run: () => ideas.restore(idea).catch(() => toasts.error("Couldn't bring the idea back")),
+      run: () => restore(idea, text),
     });
+  }
+
+  async function restore(idea: Idea, left: string) {
+    try {
+      await ideas.restore(idea);
+    } catch {
+      toasts.error("Couldn't bring the idea back");
+      return;
+    }
+    if (left !== idea.text) resume_edit({ id, text: left });
   }
 
   onDestroy(() => {
     if (finished) return;
-    clear_edit();
     const left = text;
+    // "Keep editing" on another idea has already stored that idea's text here.
+    const stored = read_edit();
+    if (stored?.id === id && stored.text === left) clear_edit();
     if (!idea || left === idea.text) return;
     toasts.show("Changes not saved", {
       label: "Keep editing",
-      run: () => {
-        write_edit({ id, text: left });
-        if (nav.page.name === "write") nav.open({ name: "list" });
-        nav.open({ name: "edit", id });
-      },
+      run: () => resume_edit({ id, text: left }),
     });
   });
 </script>

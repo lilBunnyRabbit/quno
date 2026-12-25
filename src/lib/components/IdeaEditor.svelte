@@ -3,6 +3,7 @@
   import { ideas } from "$lib/ideas.svelte";
   import Button from "./Button.svelte";
   import ProjectSheet, { type SheetOption } from "./ProjectSheet.svelte";
+  import Toast from "./Toast.svelte";
 
   interface Props {
     text: string;
@@ -75,6 +76,7 @@
     placeholder="What's the idea?"
   ></textarea>
 
+  <Toast />
   <!-- Buttons here must not take focus from the text: that would close the phone's keyboard on every save. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div

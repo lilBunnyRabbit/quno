@@ -11,6 +11,7 @@ export class IdeaStore {
   recent = $state.raw<string[]>([]);
   readonly projects = $derived(list_projects(this.list));
 
+  private loaded = false;
   private changes = 0;
   private asked_to_persist = false;
 
@@ -19,7 +20,7 @@ export class IdeaStore {
     try {
       const ideas = await read_ideas();
       if (changes === this.changes) this.list = newest_first(ideas);
-      this.readable = true;
+      this.readable = this.loaded = true;
     } catch {
       this.readable = false;
     }
@@ -35,6 +36,8 @@ export class IdeaStore {
   }
 
   async add(text: string, project: string): Promise<Idea> {
+    // An unread list would let a name in another case become a second project.
+    if (!this.loaded) await this.load();
     const now = Date.now();
     const idea = { id: crypto.randomUUID(), text: text.trim(), project: this.resolve(project), created: now, updated: now };
     await this.put(idea);
