@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { resume_edit } from "$lib/resume-edit";
-  import { clear_edit, read_edit, write_edit } from "$lib/draft.svelte";
-  import type { Idea } from "$lib/db";
+  import { edits, leave_edit, save_edit, show_saved } from "$lib/edits";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -12,70 +10,63 @@
 
   const props: { id: string } = $props();
 
-  // Read once: "Keep editing" runs after this screen is gone, when the prop no longer has a value.
+  // Read once: saving goes on after this screen is gone, when the prop no longer has a value.
   const id = untrack(() => props.id);
   const idea = ideas.find(id);
-  const draft = read_edit();
-  let text = $state((draft && draft.id === idea?.id ? draft.text : idea?.text) ?? "");
-  let finished = false;
-
-  const names = ideas.projects.map((project) => project.name);
   const project = idea?.project ?? "";
+  const names = ideas.projects.map((project) => project.name);
   const projects = !project || names.slice(0, 5).includes(project) ? names : [project, ...names];
+
+  let text = $state(edits.get(id) ?? idea?.text ?? "");
+  let target = project;
+  let finished = false;
+  let left = false;
+
+  // A pending Undo could delete or change the idea that is now open.
+  toasts.hide();
 
   function change(next: string) {
     text = next;
-    write_edit({ id, text: next });
-  }
-
-  function finish() {
-    finished = true;
-    clear_edit();
-    nav.back();
+    edits.set(id, next);
   }
 
   async function save(project: string) {
-    await ideas.edit(id, text, project);
-    finish();
-    toasts.show("Changes saved");
+    if (finished || !idea) return;
+    target = project;
+    try {
+      await save_edit(id, text, project);
+    } catch (error) {
+      target = idea.project;
+      throw error;
+    }
+    if (left) return;
+    finished = true;
+    nav.back();
+    show_saved(idea);
   }
 
   async function remove() {
-    if (!idea) return;
+    if (finished || !idea) return;
+    finished = true;
     try {
       await ideas.remove(id);
     } catch {
+      finished = false;
       toasts.error("Couldn't delete the idea");
       return;
     }
-    finish();
+    edits.drop(id);
+    if (!left) nav.back();
+    const deleted = { ...idea, text: text.trim() || idea.text };
     toasts.show("Idea deleted", {
       label: "Undo",
-      run: () => restore(idea, text),
+      run: () => ideas.restore(deleted).catch(() => toasts.error("Couldn't bring the idea back")),
     });
-  }
-
-  async function restore(idea: Idea, left: string) {
-    try {
-      await ideas.restore(idea);
-    } catch {
-      toasts.error("Couldn't bring the idea back");
-      return;
-    }
-    if (left !== idea.text) resume_edit({ id, text: left });
   }
 
   onDestroy(() => {
-    if (finished) return;
-    const left = text;
-    // "Keep editing" on another idea has already stored that idea's text here.
-    const stored = read_edit();
-    if (stored?.id === id && stored.text === left) clear_edit();
-    if (!idea || left === idea.text) return;
-    toasts.show("Changes not saved", {
-      label: "Keep editing",
-      run: () => resume_edit({ id, text: left }),
-    });
+    left = true;
+    if (!finished && idea) void leave_edit(idea, text, target);
   });
 </script>
 

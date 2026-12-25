@@ -12,6 +12,11 @@
 </script>
 
 <svelte:document
+  onclickcapture={(event) => {
+    if (!nav.just_changed()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }}
   onvisibilitychange={() => {
     if (!document.hidden) void ideas.load();
   }}

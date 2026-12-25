@@ -32,10 +32,12 @@
 
   // Two rows of three, the last cell is "All projects".
   const PROJECT_BUTTONS = 5;
+  const DOUBLE_TAP_MS = 1000;
 
   let field: HTMLTextAreaElement;
   let picking = $state(false);
   let saving = false;
+  let saved_at = -Infinity;
   let problem = $state("");
   const empty = $derived(!text.trim());
 
@@ -49,6 +51,8 @@
     if (saving) return;
     field.focus();
     if (empty) {
+      // The second half of a double tap finds the field its first half just cleared.
+      if (performance.now() - saved_at < DOUBLE_TAP_MS) return;
       problem = "Write the idea first.";
       return;
     }
@@ -56,6 +60,7 @@
     try {
       await onsave(project);
       problem = "";
+      saved_at = performance.now();
     } catch {
       problem = "Couldn't save. Your text is still here, try again.";
     } finally {

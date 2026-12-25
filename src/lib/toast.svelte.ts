@@ -19,8 +19,8 @@ class Toasts {
     this.set({ text, action, error: false });
   }
 
-  error(text: string): void {
-    this.set({ text, error: true });
+  error(text: string, action?: ToastAction): void {
+    this.set({ text, action, error: true });
   }
 
   hide(): void {
