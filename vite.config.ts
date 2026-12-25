@@ -1,0 +1,34 @@
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  base: "/quno/",
+  resolve: { alias: { $lib: "/src/lib" } },
+  plugins: [
+    tailwindcss(),
+    svelte(),
+    VitePWA({
+      registerType: "autoUpdate",
+      includeAssets: ["favicon.svg", "apple-touch-icon-180x180.png"],
+      workbox: { globPatterns: ["**/*.{js,css,html,woff2,svg}"] },
+      manifest: {
+        id: "/quno/",
+        scope: "/quno/",
+        start_url: "/quno/",
+        name: "quno",
+        short_name: "quno",
+        description: "Write ideas down before they are gone.",
+        display: "standalone",
+        background_color: "#17252c",
+        theme_color: "#17252c",
+        icons: [
+          { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
+          { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
+          { src: "maskable-icon-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+    }),
+  ],
+});
