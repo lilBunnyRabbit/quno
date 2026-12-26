@@ -26,9 +26,9 @@
   {#if nav.page.name === "write"}
     <WriteScreen />
   {:else if nav.page.name === "list"}
-    <ListScreen {filter} onfilter={(project) => (chosen = project)} />
+    <ListScreen sent={nav.page.sent ?? false} {filter} onfilter={(project) => (chosen = project)} />
   {:else if nav.page.name === "export"}
-    <ExportScreen {filter} onfilter={(project) => (chosen = project)} />
+    <ExportScreen sent={nav.page.sent ?? false} {filter} onfilter={(project) => (chosen = project)} />
   {:else}
     {#key nav.page}
       <EditScreen id={nav.page.id} />

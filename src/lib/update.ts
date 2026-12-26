@@ -1,3 +1,5 @@
+import { nav } from "./nav.svelte";
+
 /**
  * Registers the service worker and moves to a new version only while the app is in the background, so it never reloads
  * under the owner's typing. Everything here goes through this app's own registration: the origin is shared.
@@ -7,8 +9,11 @@ export async function keep_updated(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   let outdated = false;
 
+  // Sharing hides the app, and a restart would lose the question whether the shared ideas count as sent.
+  const can_restart = () => document.hidden && nav.page.name !== "export";
+
   const reload_if_hidden = () => {
-    if (outdated && document.hidden) location.reload();
+    if (outdated && can_restart()) location.reload();
   };
 
   if (navigator.serviceWorker.controller) {
@@ -22,7 +27,7 @@ export async function keep_updated(): Promise<void> {
     const registration = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
-        registration.waiting?.postMessage({ type: "SKIP_WAITING" });
+        if (can_restart()) registration.waiting?.postMessage({ type: "SKIP_WAITING" });
         reload_if_hidden();
       } else {
         registration.update().catch(() => undefined);

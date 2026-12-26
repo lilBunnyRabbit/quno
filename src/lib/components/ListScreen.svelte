@@ -9,18 +9,21 @@
   import { nav } from "$lib/nav.svelte";
   import Button from "./Button.svelte";
   import IdeaCard from "./IdeaCard.svelte";
+  import NoIdeas from "./NoIdeas.svelte";
   import ProjectFilter from "./ProjectFilter.svelte";
   import ScreenHeader from "./ScreenHeader.svelte";
   import Toast from "./Toast.svelte";
 
   interface Props {
+    sent: boolean;
     filter: string | null;
     onfilter: (project: string | null) => void;
   }
 
-  const { filter, onfilter }: Props = $props();
+  const { sent, filter, onfilter }: Props = $props();
 
-  const shown = $derived(filter === null ? ideas.list : ideas.list.filter((idea) => idea.project === filter));
+  const from = $derived(ideas.in_view(sent));
+  const shown = $derived(filter === null ? from : from.filter((idea) => idea.project === filter));
   let scroller: HTMLElement;
 
   function keep_scroll(element: HTMLElement) {
@@ -33,15 +36,35 @@
     scroller.scrollTop = 0;
   }
 
+  function change_view(sent: boolean) {
+    nav.replace({ name: "list", sent });
+    scroller.scrollTop = 0;
+  }
+
   function leave() {
     scrolled = 0;
     nav.back();
   }
 </script>
 
-<ScreenHeader title="Ideas" />
+{#snippet views()}
+  <div class="flex rounded-lg bg-background-darker p-1" role="group" aria-label="Show">
+    {#each [false, true] as value (value)}
+      <button
+        type="button"
+        aria-pressed={value === sent}
+        class="h-9 min-w-18 rounded-sm px-4 text-[0.9375rem] font-medium text-foreground/80 aria-pressed:bg-background-lightest aria-pressed:text-foreground"
+        onclick={() => change_view(value)}
+      >
+        {value ? "Sent" : "New"}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+<ScreenHeader title="Ideas" controls={ideas.list.length ? views : undefined} />
 {#if ideas.list.length}
-  <ProjectFilter {filter} count={shown.length} onfilter={change_filter} />
+  <ProjectFilter {filter} {from} onfilter={change_filter} />
 {/if}
 
 <div
@@ -53,7 +76,7 @@
     {#each shown as idea (idea.id)}
       <IdeaCard {idea} onclick={() => nav.open({ name: "edit", id: idea.id })} />
     {:else}
-      <li class="px-1 text-foreground/80">No ideas yet. The ones you save show up here.</li>
+      <li class="px-1 text-pretty text-foreground/80"><NoIdeas {sent} {filter} /></li>
     {/each}
   </ul>
 </div>
@@ -66,8 +89,8 @@
     <Button variant="primary" class="flex-1" onclick={leave}>
       <PlusIcon class="size-5" weight="bold" />New idea
     </Button>
-    {#if ideas.list.length}
-      <Button onclick={() => nav.open({ name: "export" })}>Export</Button>
+    {#if from.length}
+      <Button onclick={() => nav.open({ name: "export", sent })}>Export</Button>
     {/if}
   </div>
 </div>

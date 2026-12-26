@@ -1,7 +1,7 @@
 <script lang="ts">
   import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
   import { draft } from "$lib/draft.svelte";
-  import { count_ideas } from "$lib/format";
+  import { count_new } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -46,7 +46,7 @@
         <p class="pr-3 text-ui text-error">Can't read your saved ideas</p>
       {:else if ideas.list.length}
         <Button variant="quiet" onclick={() => nav.open({ name: "list" })}>
-          {count_ideas(ideas.list.length)}
+          {count_new(ideas.in_view(false).length)}
           <CaretRightIcon class="size-5" weight="bold" />
         </Button>
       {/if}

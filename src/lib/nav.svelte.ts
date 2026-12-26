@@ -1,4 +1,9 @@
-export type Page = { name: "write" } | { name: "list" } | { name: "export" } | { name: "edit"; id: string };
+/** `sent` picks the view: sent ideas, or the new ones without it, as in history entries written by 0.1.0. */
+export type Page =
+  | { name: "write" }
+  | { name: "list"; sent?: boolean }
+  | { name: "export"; sent?: boolean }
+  | { name: "edit"; id: string };
 
 const DOUBLE_TAP_MS = 400;
 
@@ -20,6 +25,12 @@ class Nav {
   open(page: Page): void {
     history.pushState(page, "");
     this.show(page);
+  }
+
+  /** Changes the open page in place, so Back does not walk through it. */
+  replace(page: Page): void {
+    history.replaceState(page, "");
+    this.page = page;
   }
 
   /** The page changed under the finger: a second tap now would press whatever took the button's place. */

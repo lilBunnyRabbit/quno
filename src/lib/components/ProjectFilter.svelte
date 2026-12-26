@@ -1,16 +1,21 @@
 <script lang="ts">
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import type { Idea } from "$lib/db";
   import { count_ideas } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import ProjectSheet from "./ProjectSheet.svelte";
 
   interface Props {
     filter: string | null;
-    count: number;
+    /** The ideas the filter chooses from. */
+    from: readonly Idea[];
     onfilter: (project: string | null) => void;
   }
 
-  const { filter, count, onfilter }: Props = $props();
+  const { filter, from, onfilter }: Props = $props();
+
+  const count_in = (project: string | null): number =>
+    project === null ? from.length : from.filter((idea) => idea.project === project).length;
 
   let picking = $state(false);
   const options = $derived([
@@ -27,7 +32,7 @@
     onclick={() => (picking = true)}
   >
     <span class="min-w-0 flex-1 truncate">{filter === null ? "All projects" : filter || "No project"}</span>
-    <span class="shrink-0 text-ui font-normal text-foreground/80">{count_ideas(count)}</span>
+    <span class="shrink-0 text-ui font-normal text-foreground/80">{count_ideas(count_in(filter))}</span>
     <CaretDownIcon class="size-5 shrink-0" weight="bold" />
   </button>
 </div>
@@ -35,7 +40,7 @@
 {#if picking}
   <ProjectSheet
     title="Show ideas from"
-    projects={ideas.projects}
+    projects={ideas.projects.map((project) => ({ ...project, count: count_in(project.name) }))}
     {options}
     selected={filter}
     onpick={onfilter}

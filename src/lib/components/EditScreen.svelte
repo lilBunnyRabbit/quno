@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import { is_sent } from "$lib/db";
   import { edits, leave_edit, leave_failed_delete, save_edit, show_saved } from "$lib/edits";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
@@ -13,6 +14,10 @@
   // Read once: saving goes on after this screen is gone, when the prop no longer has a value.
   const id = untrack(() => props.id);
   const idea = ideas.find(id);
+  const sent = $derived.by(() => {
+    const now = ideas.find(id);
+    return now !== undefined && is_sent(now);
+  });
   const project = idea?.project ?? "";
   const names = ideas.projects.map((project) => project.name);
   const projects = !project || names.slice(0, 5).includes(project) ? names : [project, ...names];
@@ -45,9 +50,24 @@
     show_saved(idea);
   }
 
+  async function make_new() {
+    const time = ideas.find(id)?.sent;
+    try {
+      await ideas.set_sent([id]);
+    } catch {
+      toasts.error("Couldn't move the idea to New");
+      return;
+    }
+    toasts.show("Moved to New", {
+      label: "Undo",
+      run: () => ideas.set_sent([id], time).catch(() => toasts.error("Couldn't undo. The idea is still in New.")),
+    });
+  }
+
   async function remove() {
     if (finished || !idea) return;
     finished = true;
+    const time = ideas.find(id)?.sent;
     try {
       await ideas.remove(id);
     } catch {
@@ -58,7 +78,7 @@
     }
     edits.drop(id);
     if (!left) nav.back();
-    const deleted = { ...idea, text: text.trim() || idea.text };
+    const deleted = { ...idea, text: text.trim() || idea.text, sent: time };
     toasts.show("Idea deleted", {
       label: "Undo",
       run: () => ideas.restore(deleted).catch(() => toasts.error("Couldn't bring the idea back")),
@@ -81,7 +101,10 @@
   onsave={save}
 >
   {#snippet header()}
-    <ScreenHeader title="Edit idea">
+    <ScreenHeader title={sent ? "Sent idea" : "Edit idea"}>
+      {#if sent}
+        <Button variant="quiet" onmousedown={(event) => event.preventDefault()} onclick={make_new}>Move to New</Button>
+      {/if}
       <Button variant="danger" onclick={remove}>Delete</Button>
     </ScreenHeader>
   {/snippet}
