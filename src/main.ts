@@ -1,12 +1,22 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./app.css";
+import { draft } from "$lib/draft.svelte";
 import { save_left_edits } from "$lib/edits";
 import { ideas } from "$lib/ideas.svelte";
 import { nav } from "$lib/nav.svelte";
+import { add_shared, take_shared } from "$lib/shared";
 import { keep_updated } from "$lib/update";
 
 const LOAD_LIMIT_MS = 400;
+
+const shared = take_shared();
+if (shared) draft.set(add_shared(draft.text, shared));
+
+// A share can open quno on top of a frozen older copy of itself. Back to that copy must not bring its old draft with it.
+addEventListener("pageshow", ({ persisted }) => {
+  if (persisted) location.reload();
+});
 
 // The first paint includes the project buttons, but slow storage never holds up writing.
 const loading = ideas.load();
