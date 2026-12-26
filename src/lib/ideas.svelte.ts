@@ -1,4 +1,4 @@
-import { delete_idea, put_idea, read_ideas, type Idea } from "./db";
+import { change_ideas, delete_idea, is_sent, put_idea, read_ideas, type Idea } from "./db";
 import { clean_name, find_project, list_projects } from "./projects";
 
 const newest_first = (ideas: Idea[]): Idea[] => ideas.sort((a, b) => b.created - a.created);
@@ -35,12 +35,17 @@ export class IdeaStore {
     return this.list.find((idea) => idea.id === id);
   }
 
+  in_view(sent: boolean): Idea[] {
+    return this.list.filter((idea) => is_sent(idea) === sent);
+  }
+
   async add(text: string, project: string): Promise<Idea> {
     // An unread list would let a name in another case become a second project.
     if (!this.loaded) await this.load();
     const now = Date.now();
     const idea = { id: crypto.randomUUID(), text: text.trim(), project: this.resolve(project), created: now, updated: now };
-    await this.put(idea);
+    await put_idea(idea);
+    this.show([idea]);
     if (!this.asked_to_persist) {
       this.asked_to_persist = true;
       void globalThis.navigator?.storage?.persist?.().catch(() => false);
@@ -51,9 +56,10 @@ export class IdeaStore {
   async edit(id: string, text: string, project: string): Promise<void> {
     const idea = this.find(id);
     if (!idea) throw new Error("The idea no longer exists");
-    const next = { ...idea, text: text.trim(), project: this.resolve(project) };
+    const next = { text: text.trim(), project: this.resolve(project) };
     if (next.text === idea.text && next.project === idea.project) return;
-    await this.put({ ...next, updated: Date.now() });
+    const updated = Date.now();
+    this.show(await change_ideas([id], (stored = idea) => ({ ...stored, ...next, updated })));
   }
 
   async remove(id: string): Promise<void> {
@@ -61,17 +67,23 @@ export class IdeaStore {
     this.replace(this.list.filter((idea) => idea.id !== id));
   }
 
-  restore(idea: Idea): Promise<void> {
-    return this.put(idea);
+  /** Marks ideas as sent, or as new again without a time. Their projects do not count as updated. */
+  async set_sent(ids: readonly string[], sent?: number): Promise<void> {
+    this.show(await change_ideas(ids, (stored) => stored && { ...stored, sent }));
+  }
+
+  /** Undoes a delete or an edit. An idea that is still there keeps its sent state, which has its own Undo. */
+  async restore(idea: Idea): Promise<void> {
+    this.show(await change_ideas([idea.id], (stored) => ({ ...idea, sent: (stored ?? idea).sent })));
   }
 
   private resolve(project: string): string {
     return find_project(this.projects, project)?.name ?? clean_name(project);
   }
 
-  private async put(idea: Idea): Promise<void> {
-    await put_idea(idea);
-    this.replace(newest_first([idea, ...this.list.filter(({ id }) => id !== idea.id)]));
+  private show(written: Idea[]): void {
+    const ids = new Set(written.map(({ id }) => id));
+    this.replace(newest_first([...written, ...this.list.filter(({ id }) => !ids.has(id))]));
   }
 
   private replace(list: Idea[]): void {

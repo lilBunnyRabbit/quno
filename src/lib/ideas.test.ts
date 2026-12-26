@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { DB_NAME } from "./db";
 import { IdeaStore } from "./ideas.svelte";
 
 let now = 0;
@@ -69,6 +70,98 @@ describe("IdeaStore", () => {
     expect((await reopened()).list).toHaveLength(1);
     await store.restore(first);
     expect((await reopened()).list.map(({ text }) => text)).toEqual(["second", "first"]);
+  });
+
+  test("sent ideas leave the new ones and can come back", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "webos");
+    const two = await store.add("two", "webos");
+    await store.set_sent([one.id, two.id], 50);
+    expect(store.in_view(false)).toEqual([]);
+    expect((await reopened()).in_view(true).map(({ text, sent }) => [text, sent])).toEqual([
+      ["two", 50],
+      ["one", 50],
+    ]);
+    await store.set_sent([one.id]);
+    expect(store.in_view(false)).toEqual([one]);
+    expect((await reopened()).in_view(false)).toEqual([one]);
+  });
+
+  test("marking does not count as an update, and a project with only sent ideas stays", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "webos");
+    await store.add("two", "harepin");
+    const before = store.projects;
+    await store.set_sent([one.id], 50);
+    expect(store.projects).toEqual(before);
+    await store.set_sent([one.id]);
+    expect(store.projects).toEqual(before);
+  });
+
+  test("editing a sent idea, and undoing that, keeps it sent", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "webos");
+    await store.set_sent([one.id], 50);
+    await store.edit(one.id, "one, edited", "life");
+    expect((await reopened()).find(one.id)).toMatchObject({ text: "one, edited", project: "life", sent: 50 });
+    await store.restore(one);
+    expect((await reopened()).find(one.id)).toEqual({ ...one, sent: 50 });
+  });
+
+  test("a deleted sent idea comes back as sent", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "");
+    await store.set_sent([one.id], 50);
+    const sent = store.find(one.id)!;
+    await store.remove(one.id);
+    await store.restore(sent);
+    expect((await reopened()).list).toEqual([sent]);
+  });
+
+  test("marking keeps an edit made in another window and leaves deleted ideas deleted", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "");
+    const two = await store.add("two", "");
+    const other = await reopened();
+    await other.edit(one.id, "one, edited", "");
+    await other.remove(two.id);
+    await store.set_sent([one.id, two.id], 50);
+    expect((await reopened()).list).toMatchObject([{ text: "one, edited", sent: 50 }]);
+  });
+
+  test("a failed marking marks nothing", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "");
+    const two = await store.add("two", "");
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementationOnce(put)
+      .mockImplementationOnce(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+    await expect(store.set_sent([one.id, two.id], 50)).rejects.toThrow();
+    expect(store.in_view(true)).toEqual([]);
+    expect((await reopened()).in_view(true)).toEqual([]);
+  });
+
+  test("ideas saved by 0.1.0 load unchanged and count as new", async () => {
+    const old = [
+      { id: "b", text: "Rain\n\non the lap", project: "harepin", created: 20, updated: 30 },
+      { id: "a", text: "loose", project: "", created: 10, updated: 10 },
+    ];
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("ideas", { keyPath: "id" });
+      request.onsuccess = () => resolve(request.result);
+    });
+    const transaction = db.transaction("ideas", "readwrite");
+    for (const idea of old) transaction.objectStore("ideas").put(idea);
+    await new Promise((resolve) => (transaction.oncomplete = resolve));
+    db.close();
+    const store = await reopened();
+    expect(store.list).toStrictEqual(old);
+    expect(store.in_view(false)).toStrictEqual(old);
+    expect(store.in_view(true)).toEqual([]);
   });
 
   test("a save does not reorder the write screen's projects, entering it does", async () => {
