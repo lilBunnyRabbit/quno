@@ -52,6 +52,7 @@
       await ideas.remove(id);
     } catch {
       finished = false;
+      if (left) await leave_edit(idea, text);
       toasts.error("Couldn't delete the idea");
       return;
     }

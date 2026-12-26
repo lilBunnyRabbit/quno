@@ -12,9 +12,8 @@ export class Edits {
     return this.texts.get(id);
   }
 
-  /** The most recent one. */
-  last(): [id: string, text: string] | undefined {
-    return [...this.texts].at(-1);
+  all(): [id: string, text: string][] {
+    return [...this.texts];
   }
 
   /** An emptied text is not kept: the idea falls back to what is saved. */
@@ -79,8 +78,18 @@ export async function leave_edit(before: Idea, text: string, project = before.pr
   if (page.name !== "edit" || page.id !== id) show_saved(before);
 }
 
+/** Closing the app counts as leaving too: saves what it cut short, and tries again what failed before. */
+export async function save_left_edits(): Promise<void> {
+  if (!ideas.readable) return;
+  for (const [id, text] of edits.all()) {
+    const idea = ideas.find(id);
+    if (idea) await leave_edit(idea, text);
+    else edits.drop(id);
+  }
+}
+
 /** Opens an idea with its unsaved text. */
-export function resume_edit(id: string): void {
+function resume_edit(id: string): void {
   if (nav.page.name === "write") nav.open({ name: "list" });
   nav.open({ name: "edit", id });
 }

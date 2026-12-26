@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Idea } from "./db";
-import { Edits, edits, leave_edit } from "./edits";
+import { Edits, edits, leave_edit, save_left_edits } from "./edits";
 import { ideas } from "./ideas.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -17,6 +17,7 @@ beforeEach(async () => {
     removeItem: (key: string) => stored.delete(key),
   });
   globalThis.indexedDB = new IDBFactory();
+  for (const [id] of edits.all()) edits.drop(id);
   toasts.hide();
   await ideas.load();
   idea = await ideas.add("old text", "webos");
@@ -48,7 +49,7 @@ describe("leaving an edit", () => {
     edits.set(idea.id, "  ");
     await leave_edit(idea, "  ");
     expect(ideas.find(idea.id)).toEqual(idea);
-    expect(new Edits().last()).toBeUndefined();
+    expect(new Edits().all()).toEqual([]);
     expect(toasts.current?.text).toContain("can't be empty");
   });
 
@@ -59,8 +60,21 @@ describe("leaving an edit", () => {
     expect(toasts.current).toMatchObject({ error: true, action: { label: "Keep editing" } });
     edits.set(other.id, "other, edited");
     const reopened = new Edits();
-    expect(reopened.get(idea.id)).toBe("new text");
-    expect(reopened.last()).toEqual([other.id, "other, edited"]);
+    expect(reopened.all()).toEqual([
+      [idea.id, "new text"],
+      [other.id, "other, edited"],
+    ]);
+  });
+
+  test("the next start saves every edit that was cut short and drops those of deleted ideas", async () => {
+    const other = await ideas.add("other", "");
+    edits.set(idea.id, "new text");
+    edits.set(other.id, "other, edited");
+    edits.set("gone", "text");
+    await save_left_edits();
+    expect(ideas.find(idea.id)?.text).toBe("new text");
+    expect(ideas.find(other.id)?.text).toBe("other, edited");
+    expect(edits.all()).toEqual([]);
   });
 
   test("does not drop what was typed after the idea was opened again", async () => {
