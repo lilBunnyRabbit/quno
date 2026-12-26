@@ -2,12 +2,13 @@
 export type Page =
   | { name: "write" }
   | { name: "list"; sent?: boolean }
+  | { name: "search" }
   | { name: "export"; sent?: boolean }
   | { name: "edit"; id: string };
 
 const DOUBLE_TAP_MS = 400;
 
-/** Pages stack as write, list, then export or edit, on real history entries so the phone's Back walks them. */
+/** Pages stack as write, list, then search, export or edit, on real history entries so the phone's Back walks them. */
 class Nav {
   page = $state.raw<Page>({ name: "write" });
   private changed_at = -Infinity;

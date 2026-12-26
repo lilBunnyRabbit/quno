@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import MagnifyingGlassIcon from "phosphor-svelte/lib/MagnifyingGlassIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
@@ -62,7 +63,13 @@
   </div>
 {/snippet}
 
-<ScreenHeader title="Ideas" controls={ideas.list.length ? views : undefined} />
+<ScreenHeader title="Ideas" controls={ideas.list.length ? views : undefined}>
+  {#if ideas.list.length}
+    <Button variant="quiet" class="ml-auto" aria-label="Search ideas" onclick={() => nav.open({ name: "search" })}>
+      <MagnifyingGlassIcon class="size-5" weight="bold" />
+    </Button>
+  {/if}
+</ScreenHeader>
 {#if ideas.list.length}
   <ProjectFilter {filter} {from} onfilter={change_filter} />
 {/if}
