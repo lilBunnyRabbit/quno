@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { edits, leave_edit, save_edit, show_saved } from "$lib/edits";
+  import { edits, leave_edit, leave_failed_delete, save_edit, show_saved } from "$lib/edits";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -52,8 +52,8 @@
       await ideas.remove(id);
     } catch {
       finished = false;
-      if (left) await leave_edit(idea, text);
-      toasts.error("Couldn't delete the idea");
+      if (left) await leave_failed_delete(idea, text);
+      else toasts.error("Couldn't delete the idea");
       return;
     }
     edits.drop(id);

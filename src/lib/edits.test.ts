@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Idea } from "./db";
 import { Edits, edits, leave_edit, save_left_edits } from "./edits";
 import { ideas } from "./ideas.svelte";
+import { nav } from "./nav.svelte";
 import { toasts } from "./toast.svelte";
 
+const real_put = IDBObjectStore.prototype.put;
 let idea: Idea;
 
 beforeEach(async () => {
@@ -17,7 +19,7 @@ beforeEach(async () => {
     removeItem: (key: string) => stored.delete(key),
   });
   globalThis.indexedDB = new IDBFactory();
-  for (const [id] of edits.all()) edits.drop(id);
+  for (const id of edits.ids()) edits.drop(id);
   toasts.hide();
   await ideas.load();
   idea = await ideas.add("old text", "webos");
@@ -49,7 +51,7 @@ describe("leaving an edit", () => {
     edits.set(idea.id, "  ");
     await leave_edit(idea, "  ");
     expect(ideas.find(idea.id)).toEqual(idea);
-    expect(new Edits().all()).toEqual([]);
+    expect(new Edits().ids()).toEqual([]);
     expect(toasts.current?.text).toContain("can't be empty");
   });
 
@@ -60,10 +62,8 @@ describe("leaving an edit", () => {
     expect(toasts.current).toMatchObject({ error: true, action: { label: "Keep editing" } });
     edits.set(other.id, "other, edited");
     const reopened = new Edits();
-    expect(reopened.all()).toEqual([
-      [idea.id, "new text"],
-      [other.id, "other, edited"],
-    ]);
+    expect(reopened.get(idea.id)).toBe("new text");
+    expect(reopened.get(other.id)).toBe("other, edited");
   });
 
   test("the next start saves every edit that was cut short and drops those of deleted ideas", async () => {
@@ -74,7 +74,35 @@ describe("leaving an edit", () => {
     await save_left_edits();
     expect(ideas.find(idea.id)?.text).toBe("new text");
     expect(ideas.find(other.id)?.text).toBe("other, edited");
-    expect(edits.all()).toEqual([]);
+    expect(edits.ids()).toEqual([]);
+    expect(toasts.current?.text).toBe("Changes to 2 ideas saved");
+    await toasts.current?.action?.run();
+    expect(ideas.find(idea.id)).toEqual(idea);
+    expect(ideas.find(other.id)).toEqual(other);
+  });
+
+  test("a failure at the next start is not hidden by a later edit that saved", async () => {
+    const other = await ideas.add("other", "");
+    edits.set(idea.id, "new text");
+    edits.set(other.id, "other, edited");
+    vi.spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementation(real_put)
+      .mockImplementationOnce(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+    await save_left_edits();
+    expect(toasts.current).toMatchObject({ error: true, action: { label: "Keep editing" } });
+    expect(edits.ids()).toEqual([idea.id]);
+    expect(ideas.find(other.id)?.text).toBe("other, edited");
+  });
+
+  test("the next start leaves an idea alone that is open for editing", async () => {
+    edits.set(idea.id, "still typing");
+    nav.page = { name: "edit", id: idea.id };
+    await save_left_edits();
+    nav.page = { name: "write" };
+    expect(ideas.find(idea.id)).toEqual(idea);
+    expect(edits.get(idea.id)).toBe("still typing");
   });
 
   test("does not drop what was typed after the idea was opened again", async () => {
