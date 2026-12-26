@@ -54,6 +54,7 @@
       toasts.show(text);
       return;
     }
+    toasts.hide();
     asking = { ids: done.map(({ id }) => id), text };
     asked_at = performance.now();
   }
@@ -116,7 +117,10 @@
 <ProjectFilter {filter} {from} {onfilter} />
 
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-  <ul class="mx-auto grid max-w-2xl gap-3 px-4 pt-1 pb-6">
+  <ul
+    class={["mx-auto grid max-w-2xl gap-3 px-4 pt-1 pb-6 transition-opacity", asking && "opacity-60"]}
+    inert={asking !== null}
+  >
     {#each shown as idea (idea.id)}
       <IdeaCard {idea} checked={selected.has(idea.id)} onclick={() => toggle(idea.id)} />
     {:else}
