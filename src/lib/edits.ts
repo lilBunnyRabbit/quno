@@ -119,6 +119,7 @@ export async function save_left_edits(): Promise<void> {
   if (!ideas.readable) return;
   const saved: Edit[] = [];
   let failed: [id: string, reason: string] | undefined;
+  let moved = false;
   for (const id of edits.ids()) {
     const idea = ideas.find(id);
     const text = edits.get(id);
@@ -128,6 +129,7 @@ export async function save_left_edits(): Promise<void> {
       // Deleted on another device before this text could be saved.
       draft.set(add_shared(draft.text, text.trim()));
       edits.drop(id);
+      moved = true;
       continue;
     }
     const outcome = await settle(idea, text);
@@ -135,7 +137,9 @@ export async function save_left_edits(): Promise<void> {
     if ("failed" in outcome) failed = [id, outcome.failed];
     else if (!is_open(id)) saved.push(outcome);
   }
-  if (failed) show_failed(...failed);
+  // Said first, because it is not repeated: a failed save is tried again and reported at the next start.
+  if (moved) toasts.error("An idea with unsaved changes was deleted on another device. Your text is on the write screen.");
+  else if (failed) show_failed(...failed);
   else if (saved.length) show_saved(...saved);
 }
 

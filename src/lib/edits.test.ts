@@ -68,20 +68,33 @@ describe("leaving an edit", () => {
     expect(reopened.get(other.id)).toBe("other, edited");
   });
 
-  test("the next start saves every edit that was cut short and keeps the text of a deleted idea in the draft", async () => {
+  test("the next start saves every edit that was cut short", async () => {
     const other = await ideas.add("other", "");
     edits.set(idea.id, "new text");
     edits.set(other.id, "other, edited");
-    edits.set("gone", "typed text");
     await save_left_edits();
     expect(ideas.find(idea.id)?.text).toBe("new text");
     expect(ideas.find(other.id)?.text).toBe("other, edited");
     expect(edits.ids()).toEqual([]);
-    expect(draft.text).toBe("typed text");
     expect(toasts.current?.text).toBe("Changes to 2 ideas saved");
     await toasts.current?.action?.run();
     expect(ideas.find(idea.id)).toEqual(idea);
     expect(ideas.find(other.id)).toEqual(other);
+  });
+
+  test("the next start moves unsaved text of an idea deleted elsewhere into the draft, keeps both, and says so", async () => {
+    draft.set("my draft");
+    edits.set("gone", "typed text");
+    edits.set(idea.id, "x".repeat(MAX_TEXT + 1));
+    await save_left_edits();
+    expect(draft.text).toBe("my draft\n\ntyped text");
+    expect(edits.ids()).toEqual([idea.id]);
+    expect(toasts.current?.text).toBe(
+      "An idea with unsaved changes was deleted on another device. Your text is on the write screen.",
+    );
+    await save_left_edits();
+    expect(draft.text).toBe("my draft\n\ntyped text");
+    draft.set("");
   });
 
   test("a failure at the next start is not hidden by a later edit that saved", async () => {

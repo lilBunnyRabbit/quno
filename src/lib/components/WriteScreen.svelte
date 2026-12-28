@@ -4,6 +4,7 @@
   import { count_new } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
+  import { sync } from "$lib/sync.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Button from "./Button.svelte";
   import IdeaEditor from "./IdeaEditor.svelte";
@@ -50,6 +51,11 @@
         <Button variant="quiet" onclick={() => nav.open({ name: "list" })}>
           {count_new(ideas.in_view(false).length)}
           <CaretRightIcon class="size-5" weight="bold" />
+        </Button>
+      {:else if sync.login === "in" || (sync.login === "unknown" && sync.problem)}
+        <!-- Without ideas there is no list, which has this link otherwise. -->
+        <Button variant="quiet" class="text-ui! text-foreground/80" onclick={() => nav.open({ name: "sync" })}>
+          Sync and login
         </Button>
       {/if}
     </header>
