@@ -12,7 +12,6 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.2.3",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "@tailwindcss/vite": "^4.1.13",
     "@tsconfig/svelte": "^5.0.5",

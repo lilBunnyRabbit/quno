@@ -166,6 +166,9 @@ test("the owner's state wins, keeps the note and raises the revision", async () 
   const [idea] = (await read()).ideas;
   expect(idea).toMatchObject({ state: "in_progress", note: "shipped", state_by: "owner", revision: 3 });
   expect(idea.state_at).toBeGreaterThan(5);
+
+  await save({ id: "a", state: "in_progress" });
+  expect((await read()).ideas).toMatchObject([{ state: "in_progress", revision: 4 }]);
 });
 
 test("a deleted idea is reported to other devices, and Undo brings it back", async () => {

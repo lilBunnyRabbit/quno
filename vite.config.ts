@@ -3,8 +3,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
+const WORKER = "http://localhost:8787";
+
 export default defineConfig({
   resolve: { alias: { $lib: "/src/lib" } },
+  // The Worker accepts changes only from its own origin.
+  server: { proxy: { "/api": { target: WORKER, changeOrigin: true, headers: { origin: WORKER } } } },
   plugins: [
     tailwindcss(),
     svelte(),

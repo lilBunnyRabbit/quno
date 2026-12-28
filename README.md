@@ -18,7 +18,7 @@ bun run db:migrate:local
 bun run build && bunx wrangler dev
 ```
 
-`bun dev` runs only the app, without `/api/`. A client that is not a browser must send the `Origin` header itself:
+For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/` on to the Worker. A client that is not a browser must send the `Origin` header itself:
 
 ```sh
 url=http://localhost:8787
