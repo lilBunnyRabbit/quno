@@ -1,40 +1,8 @@
+import { MAX_CHANGES, MAX_PROJECT, MAX_TEXT, STATES, type Change, type ChangesPage, type ServerIdea, type State } from "../src/lib/api";
 import { clean_name, name_key } from "../src/lib/project_name";
 import { ApiError, is_object, read_json, respond } from "./respond";
 
-const MAX_CHANGES = 100;
-const MAX_TEXT = 50_000;
-const MAX_PROJECT = 80;
 const PAGE_SIZE = 100;
-const STATES = ["new", "in_progress", "done", "dropped"] as const;
-
-type State = (typeof STATES)[number];
-
-/** Only the changed fields are set. */
-interface Change {
-  change_id: string;
-  id: string;
-  text?: string;
-  project?: string;
-  created?: number;
-  updated?: number;
-  state?: State;
-  deleted?: boolean;
-}
-
-interface IdeaRow {
-  id: string;
-  text: string;
-  project: string;
-  created: number;
-  updated: number;
-  state: State;
-  note: string;
-  state_by: string | null;
-  state_at: number | null;
-  revision: number;
-  deleted_at: number | null;
-  seq: number;
-}
 
 const is_id = (value: unknown): boolean => typeof value === "string" && /^[\w-]{1,64}$/.test(value);
 const is_time = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 0;
@@ -147,7 +115,8 @@ export async function list_changes(url: URL, env: Env): Promise<Response> {
     FROM ideas WHERE seq > ? ORDER BY seq LIMIT ?`,
   )
     .bind(Number(since), PAGE_SIZE + 1)
-    .all<IdeaRow>();
+    .all<ServerIdea>();
   const ideas = results.slice(0, PAGE_SIZE);
-  return respond({ ideas, seq: ideas.at(-1)?.seq ?? Number(since), more: results.length > PAGE_SIZE });
+  const page: ChangesPage = { ideas, seq: ideas.at(-1)?.seq ?? Number(since), more: results.length > PAGE_SIZE };
+  return respond(page);
 }

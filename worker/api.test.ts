@@ -1,21 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { createTestHarness } from "wrangler";
 import { afterAll, beforeEach, expect, test } from "vitest";
-
-const ORIGIN = "https://quno.test";
-const TOKEN = "test-token";
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-
-const workers = (OWNER_TOKEN: string) => [
-  { configPath: "wrangler.jsonc", secrets: { OWNER_TOKEN } },
-];
-
-// Wrangler does not start without the folder of the built app, and tests run before the build.
-mkdirSync(`${ROOT}dist`, { recursive: true });
-
-const server = createTestHarness({ root: ROOT, workers: workers(TOKEN) });
+import { agent_sets, ORIGIN, reset, server, TOKEN, workers } from "./test_server";
 
 interface CallOptions {
   body?: unknown;
@@ -49,21 +34,8 @@ const read = async (since = 0): Promise<{ ideas: Record<string, unknown>[]; seq:
   return (await response.json()) as Awaited<ReturnType<typeof read>>;
 };
 
-/** What a later step does for agents: the state and note change on the server, not on the phone. */
-const agent_sets = async (id: string, state: string, note: string) => {
-  const { DB } = await server.getWorker().getEnv();
-  await DB.prepare(
-    `UPDATE ideas SET state = ?, note = ?, state_by = 'agent', state_at = 5, revision = revision + 1,
-      seq = (SELECT max(seq) + 1 FROM ideas) WHERE id = ?`,
-  )
-    .bind(state, note, id)
-    .run();
-};
-
 beforeEach(async () => {
-  await server.listen();
-  await server.reset();
-  await server.getWorker().applyD1Migrations("DB");
+  await reset();
   session = await log_in();
 }, 60_000);
 
