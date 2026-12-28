@@ -17,7 +17,6 @@
 </script>
 
 {#if text}
-  <!-- Must not take focus from the idea: that would close the phone's keyboard. -->
   <Button
     variant="quiet"
     class={["min-w-0 px-1.5! text-ui!", refused && sync.login !== "out" ? "text-error" : "text-foreground/80"]}

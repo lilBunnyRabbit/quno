@@ -1,6 +1,6 @@
 export interface ToastAction {
   label: string;
-  run: () => void | Promise<void>;
+  run: () => unknown;
 }
 
 interface ToastMessage {

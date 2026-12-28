@@ -170,6 +170,17 @@ describe("IdeaStore", () => {
     expect((await reopened()).list).toEqual([one]);
   });
 
+  test("marking as sent leaves a state that arrived meanwhile, and Undo touches only what was marked", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "");
+    const two = await store.add("two", "");
+    await store.set_state([two.id], "done");
+    const marked = await store.set_state([one.id, two.id], "in_progress", "new");
+    expect(marked).toEqual([one.id]);
+    await store.set_state(marked, "new", "in_progress");
+    expect((await reopened()).list).toMatchObject([{ text: "two", state: "done" }, { text: "one", state: "new" }]);
+  });
+
   test("a failed marking marks nothing", async () => {
     const store = await reopened();
     const one = await store.add("one", "");

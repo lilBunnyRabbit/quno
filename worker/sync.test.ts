@@ -312,7 +312,8 @@ test("an idea whose first change was refused arrives whole once it is corrected"
   await force(id, { project: "p".repeat(81) });
   await one.ideas.set_state([id], "in_progress");
   await one.sync.run();
-  expect(one.sync.refused.length).toBeGreaterThan(0);
+  expect(one.sync.refused).toHaveLength(1);
+  expect(one.sync.refused[0].reason).not.toContain("first change");
   expect(one.sync.only_here).toHaveLength(1);
 
   await force(id, { project: "life", created });

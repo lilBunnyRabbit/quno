@@ -114,14 +114,18 @@ export class IdeaStore {
     await this.change([idea.id], (stored) => ({ idea: stored ?? idea, fields: { deleted: false } }));
   }
 
-  /** The projects of the ideas do not count as updated. */
-  async set_state(ids: readonly string[], state: State): Promise<void> {
+  /**
+   * The projects of the ideas do not count as updated. With `from`, ideas that got another state meanwhile keep it.
+   * Returns the ids that were changed.
+   */
+  async set_state(ids: readonly string[], state: State, from?: State): Promise<string[]> {
     const state_at = Date.now();
-    await this.change(ids, (stored) =>
-      stored && stored.state !== state
+    const written = await this.change(ids, (stored) =>
+      stored && stored.state !== state && (!from || stored.state === from)
         ? { idea: { ...stored, state, state_by: "owner", state_at }, fields: { state } }
         : undefined,
     );
+    return written.map(({ id }) => id);
   }
 
   private resolve(project: string): string {

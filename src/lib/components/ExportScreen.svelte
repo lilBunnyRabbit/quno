@@ -66,17 +66,18 @@
   async function mark_sent() {
     if (!asking || just_asked()) return;
     const { ids } = asking;
+    let marked: string[];
     try {
-      await ideas.set_state(ids, "in_progress");
+      marked = await ideas.set_state(ids, "in_progress", "new");
     } catch {
       toasts.error("Couldn't mark them as sent. Try again.");
       return;
     }
     asking = null;
     for (const id of ids) selected.delete(id);
-    toasts.show(`${count_ideas(ids.length)} marked as sent`, {
+    toasts.show(`${count_ideas(marked.length)} marked as sent`, {
       label: "Undo",
-      run: () => ideas.set_state(ids, "new").catch(() => toasts.error("Couldn't undo. They are still under Sent.")),
+      run: () => ideas.set_state(marked, "new", "in_progress").catch(() => toasts.error("Couldn't undo. They are still under Sent.")),
     });
   }
 

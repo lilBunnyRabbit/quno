@@ -136,7 +136,8 @@ export const refuse_waiting = ({ key, change }: Waiting, reason: string): Promis
         changes.delete(key);
         changes.put({ ...later, change: { ...all, ...later.change } });
       } else {
-        changes.put({ key, change: all, refused: reason });
+        // The first reason is the real one: without the refused change, a later one can fail only because of it.
+        changes.put({ key, change: all, refused: earlier[0]?.refused ?? reason });
       }
     };
     return NO_RESULT;
