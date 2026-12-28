@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "vitest run --passWithNoTests"
+    "check": "wrangler types worker/worker-configuration.d.ts && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p worker",
+    "test": "vitest run --passWithNoTests",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",

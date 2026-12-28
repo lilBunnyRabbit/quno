@@ -1,14 +1,13 @@
 import type { Idea } from "./db";
+import { name_key } from "./project_name";
+
+export { clean_name } from "./project_name";
 
 export interface Project {
   name: string;
   count: number;
   updated: number;
 }
-
-export const clean_name = (name: string): string => name.normalize("NFC").trim().replace(/\s+/g, " ");
-
-const name_key = (name: string): string => clean_name(name).toLowerCase();
 
 /** Projects exist only through their ideas. Last updated first. */
 export function list_projects(ideas: readonly Idea[]): Project[] {

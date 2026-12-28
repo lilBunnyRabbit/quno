@@ -4,3 +4,7 @@ dist
 .DS_Store
 .env
 .playwright-mcp/
+.wrangler
+.dev.vars*
+!.dev.vars.example
+worker/worker-configuration.d.ts
