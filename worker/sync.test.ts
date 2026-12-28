@@ -1,0 +1,361 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import type { Fields } from "../src/lib/api";
+import { change_ideas, read_waiting } from "../src/lib/db";
+import { edits, leave_edit } from "../src/lib/edits";
+import { IdeaStore, ideas } from "../src/lib/ideas.svelte";
+import { Sync } from "../src/lib/sync.svelte";
+import { agent_sets, ORIGIN, reset, server, TOKEN } from "./test_server";
+
+type Mode = "online" | "offline" | "answer lost";
+
+/** One device: its own storage, cookie and connection. `use` makes it the one that the app's code runs on. */
+class Phone {
+  readonly storage = new IDBFactory();
+  cookie = "";
+  mode: Mode = "online";
+  /** Bodies of the requests that reached the server. */
+  readonly sent: string[] = [];
+  /** Runs once, after the server answered the next request and before the app gets the answer. */
+  before_answer?: () => Promise<unknown>;
+  sync: Sync;
+
+  constructor(public ideas = new IdeaStore()) {
+    this.sync = new Sync(ideas);
+  }
+
+  async use(): Promise<this> {
+    phone = this;
+    globalThis.indexedDB = this.storage;
+    await this.ideas.load();
+    return this;
+  }
+
+  /** The app was closed and is opened again. */
+  async reopen(): Promise<void> {
+    this.ideas = new IdeaStore();
+    this.sync = new Sync(this.ideas);
+    await this.use();
+  }
+
+  async fetch(path: string, { method, body }: RequestInit): Promise<Response> {
+    if (this.mode === "offline") throw new TypeError("Failed to fetch");
+    const response = await server.fetch(`${ORIGIN}${path}`, { method, body: body as string, headers: { origin: ORIGIN, cookie: this.cookie } });
+    if (body) this.sent.push(body as string);
+    const cookie = response.headers.get("set-cookie");
+    if (cookie) this.cookie = cookie.split(";")[0];
+    const before_answer = this.before_answer;
+    this.before_answer = undefined;
+    await before_answer?.();
+    if (this.mode === "answer lost" && method === "POST") throw new TypeError("Failed to fetch");
+    return response as unknown as Response;
+  }
+
+  texts(): string[] {
+    return this.ideas.list.map(({ text }) => text);
+  }
+}
+
+let phone: Phone;
+
+const rows = async (): Promise<Record<string, unknown>[]> => {
+  const { DB } = await server.getWorker().getEnv();
+  return (await DB.prepare("SELECT * FROM ideas ORDER BY seq").all()).results;
+};
+
+async function logged_in(ideas?: IdeaStore): Promise<Phone> {
+  const phone = await new Phone(ideas).use();
+  expect(await phone.sync.log_in(TOKEN)).toBe("");
+  return phone;
+}
+
+/** Skips the app's own limits, as an older or broken version of it could. */
+const force = (id: string, fields: Fields) => change_ideas([id], (stored) => stored && { idea: { ...stored, ...fields }, fields });
+
+beforeEach(async () => {
+  await reset();
+  let last: Promise<unknown> = Promise.resolve();
+  vi.stubGlobal("navigator", {
+    locks: { request: (_: string, action: () => Promise<unknown>) => (last = last.then(action)) },
+  });
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => phone.fetch(path, init));
+}, 60_000);
+
+afterAll(() => server.close());
+
+test("an idea saved offline is sent after the app was closed, and reaches another device", async () => {
+  const one = await logged_in();
+  one.mode = "offline";
+  await one.ideas.add("first", "webos");
+  await one.sync.run();
+  expect(one.sync).toMatchObject({ waiting: 1, login: "in", problem: "Can't reach the server." });
+  expect(one.sync.only_here).toHaveLength(1);
+
+  await one.reopen();
+  one.mode = "online";
+  await one.sync.run();
+  expect(one.sync).toMatchObject({ waiting: 0, problem: "" });
+  expect(one.sync.only_here).toEqual([]);
+
+  const two = await logged_in();
+  expect(two.ideas.list).toEqual(one.ideas.list);
+  expect(two.ideas.list).toMatchObject([{ text: "first", project: "webos", state: "new", revision: 1 }]);
+});
+
+test("a change whose answer was lost arrives once", async () => {
+  const one = await logged_in();
+  const { id } = await one.ideas.add("first", "");
+  await one.ideas.set_state([id], "in_progress");
+  one.mode = "answer lost";
+  await one.sync.run();
+  expect(await rows()).toMatchObject([{ state: "in_progress", revision: 2 }]);
+  expect(one.sync.waiting).toBe(2);
+
+  await agent_sets(id, "done", "shipped");
+  one.mode = "online";
+  await one.sync.run();
+  expect(one.sync.waiting).toBe(0);
+  expect(await rows()).toMatchObject([{ state: "done", revision: 3 }]);
+  expect(one.ideas.list).toMatchObject([{ text: "first", state: "done", note: "shipped", state_by: "agent" }]);
+});
+
+test("a text edited here and a state changed on the server both survive", async () => {
+  const one = await logged_in();
+  const idea = await one.ideas.add("first", "webos");
+  await one.sync.run();
+  await agent_sets(idea.id, "done", "shipped");
+  await one.ideas.edit(idea, "second", "webos");
+  await one.sync.run();
+  const both = { text: "second", project: "webos", state: "done", note: "shipped", state_by: "agent", revision: 2 };
+  expect(one.ideas.list).toMatchObject([both]);
+  expect(await rows()).toMatchObject([both]);
+});
+
+test("a state changed here and a text edited elsewhere both survive", async () => {
+  const one = await logged_in();
+  const idea = await one.ideas.add("first", "webos");
+  await one.sync.run();
+  const two = await logged_in();
+  await two.ideas.edit(two.ideas.list[0], "second", "webos");
+  await two.sync.run();
+
+  await one.use();
+  await one.ideas.set_state([idea.id], "in_progress");
+  await one.sync.run();
+  const both = { text: "second", state: "in_progress", state_by: "owner" };
+  expect(one.ideas.list).toMatchObject([both]);
+  expect(await rows()).toMatchObject([both]);
+});
+
+test("Undo brings a deleted idea back before and after the delete was sent", async () => {
+  const one = await logged_in();
+  const { id } = await one.ideas.add("first", "webos");
+  await one.sync.run();
+
+  await one.ideas.bring_back((await one.ideas.remove(id))!);
+  await one.sync.run();
+  expect(await rows()).toMatchObject([{ deleted_at: null }]);
+
+  const removed = await one.ideas.remove(id);
+  await one.sync.run();
+  expect(await rows()).toMatchObject([{ deleted_at: expect.any(Number) }]);
+  expect(one.texts()).toEqual([]);
+  await one.ideas.bring_back(removed!);
+  await one.sync.run();
+  expect(await rows()).toMatchObject([{ text: "first", project: "webos", deleted_at: null }]);
+  expect(one.texts()).toEqual(["first"]);
+});
+
+test("an idea undone before it was sent stays gone everywhere", async () => {
+  const one = await logged_in();
+  const { id } = await one.ideas.add("first", "");
+  await one.ideas.remove(id);
+  await one.sync.run();
+  expect(one.texts()).toEqual([]);
+  expect(one.sync.waiting).toBe(0);
+  expect((await logged_in()).texts()).toEqual([]);
+});
+
+test("changes made while a run waits for the server are kept and sent", async () => {
+  const one = await logged_in();
+  const idea = await one.ideas.add("first", "");
+  one.before_answer = async () => {
+    await one.ideas.edit(idea, "second", "");
+    one.before_answer = async () => {
+      await one.ideas.set_state([idea.id], "in_progress");
+      await one.ideas.add("another", "");
+    };
+  };
+  await one.sync.run();
+  await one.sync.run();
+  expect(one.sync.waiting).toBe(0);
+  expect(one.ideas.list).toMatchObject([{ text: "another" }, { text: "second", state: "in_progress" }]);
+  expect(await rows()).toHaveLength(2);
+});
+
+test("a change made while the server's answer is on its way is not undone by it", async () => {
+  const one = await logged_in();
+  const idea = await one.ideas.add("first", "");
+  await one.sync.run();
+  await agent_sets(idea.id, "done", "shipped");
+  one.before_answer = async () => {
+    await one.ideas.edit(idea, "second", "");
+    one.mode = "offline";
+  };
+  await one.sync.run();
+  expect(one.ideas.list).toMatchObject([{ text: "second", state: "done", note: "shipped" }]);
+  expect(one.sync.waiting).toBe(1);
+
+  await one.ideas.remove(idea.id);
+  one.mode = "online";
+  one.before_answer = () => agent_sets(idea.id, "new", "again");
+  await one.sync.run();
+  expect(one.texts()).toEqual([]);
+});
+
+test("a logged out device keeps its changes and sends them after login", async () => {
+  const one = await new Phone().use();
+  await one.ideas.add("first", "");
+  await one.sync.run();
+  expect(one.sync).toMatchObject({ login: "out", waiting: 1 });
+
+  expect(await one.sync.log_in("wrong")).toBe("This token is wrong.");
+  expect(await one.sync.log_in(` ${TOKEN}\n`)).toBe("");
+  expect(one.sync).toMatchObject({ login: "in", waiting: 0 });
+  expect(await rows()).toHaveLength(1);
+
+  expect(await one.sync.log_out()).toBe("");
+  await one.ideas.add("second", "");
+  await one.sync.run();
+  expect(one.sync).toMatchObject({ login: "out", waiting: 1 });
+  expect(one.texts()).toEqual(["second", "first"]);
+  expect(await rows()).toHaveLength(1);
+});
+
+test("login says what went wrong", async () => {
+  const one = await new Phone().use();
+  one.mode = "offline";
+  expect(await one.sync.log_in(TOKEN)).toContain("Can't reach the server.");
+  one.mode = "online";
+  const answers: string[] = [];
+  for (let attempt = 0; attempt < 12; attempt++) answers.push(await one.sync.log_in("wrong"));
+  expect(answers).toContain("Too many attempts. Wait a minute, then try again.");
+  one.mode = "offline";
+  expect(await one.sync.log_out()).toContain("still logged in");
+});
+
+test("two devices end up the same, over more than one page", async () => {
+  const one = await logged_in();
+  for (let count = 0; count < 130; count++) await one.ideas.add(`idea ${count}`, count % 2 ? "webos" : "");
+  await one.sync.run();
+  const two = await logged_in();
+  const [first, second, third] = two.ideas.list;
+  await two.ideas.edit(first, "changed there", "life");
+  await two.ideas.remove(second.id);
+  await one.use();
+  await one.ideas.set_state([first.id, third.id], "in_progress");
+  await one.ideas.add("offline", "Webos");
+  await one.sync.run();
+  await two.use();
+  await two.sync.run();
+  await one.use();
+  await one.sync.run();
+  expect(one.ideas.list).toHaveLength(130);
+  const by_id = (store: IdeaStore) => new Map(store.list.map((idea) => [idea.id, idea]));
+  expect(by_id(one.ideas)).toEqual(by_id(two.ideas));
+  expect(one.ideas.find(first.id)).toMatchObject({ text: "changed there", project: "life", state: "in_progress" });
+});
+
+test("a project takes the server's spelling", async () => {
+  const one = await logged_in();
+  await one.ideas.add("first", "webos");
+  await one.sync.run();
+  const two = await new Phone().use();
+  await two.ideas.add("second", "WebOS");
+  await two.sync.log_in(TOKEN);
+  expect(two.ideas.projects).toMatchObject([{ name: "webos", count: 2 }]);
+});
+
+test("a refused change is kept with its reason and does not block the others", async () => {
+  const one = await logged_in();
+  const bad = await one.ideas.add("bad", "");
+  await one.sync.run();
+  const others: string[] = [];
+  for (let count = 0; count < 5; count++) others.push((await one.ideas.add(`good ${count}`, "")).id);
+  await force(bad.id, { text: "x".repeat(50_001) });
+  await one.ideas.set_state([bad.id, others[0]], "in_progress");
+  await one.sync.run();
+
+  expect(one.sync.waiting).toBe(0);
+  expect(one.sync.refused).toMatchObject([{ idea: { id: bad.id }, reason: "text must be text of 1 to 50000 characters." }]);
+  const stored = await rows();
+  expect(stored).toHaveLength(6);
+  expect(stored.find(({ id }) => id === bad.id)).toMatchObject({ text: "bad", state: "in_progress" });
+
+  await agent_sets(bad.id, "done", "shipped");
+  await one.sync.run();
+  expect(one.ideas.find(bad.id)).toMatchObject({ text: "x".repeat(50_001), state: "done" });
+  await one.sync.retry();
+  expect(one.sync.refused).toHaveLength(1);
+
+  await one.ideas.edit(one.ideas.find(bad.id)!, "short", "");
+  await one.sync.run();
+  expect(one.sync.refused).toEqual([]);
+  expect((await rows()).find(({ id }) => id === bad.id)).toMatchObject({ text: "short", state: "done" });
+});
+
+test("an idea whose first change was refused arrives whole once it is corrected", async () => {
+  const one = await logged_in();
+  const { id, created } = await one.ideas.add("first", "webos");
+  await force(id, { created: -1 });
+  await force(id, { project: "p".repeat(81) });
+  await one.ideas.set_state([id], "in_progress");
+  await one.sync.run();
+  expect(one.sync.refused.length).toBeGreaterThan(0);
+  expect(one.sync.only_here).toHaveLength(1);
+
+  await force(id, { project: "life", created });
+  await one.sync.run();
+  await one.sync.retry();
+  expect(one.sync.refused).toEqual([]);
+  expect(await read_waiting()).toEqual([]);
+  expect(await rows()).toMatchObject([{ text: "first", project: "life", state: "in_progress", created }]);
+});
+
+test("an open idea that was not typed in does not overwrite newer text", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  const one = await logged_in(ideas);
+  const opened = await one.ideas.add("old", "webos");
+  await one.sync.run();
+  const two = await logged_in();
+  await two.ideas.edit(two.ideas.list[0], "newer", "webos");
+  await two.sync.run();
+  await one.use();
+  await one.sync.run();
+
+  await leave_edit(opened, "old");
+  expect(await read_waiting()).toEqual([]);
+  expect(one.texts()).toEqual(["newer"]);
+
+  await one.ideas.edit(opened, "old", "life");
+  await one.sync.run();
+  expect(await rows()).toMatchObject([{ text: "newer", project: "life" }]);
+  expect(edits.ids()).toEqual([]);
+});
+
+test("text typed into an idea that was deleted elsewhere brings the idea back", async () => {
+  const one = await logged_in();
+  const opened = await one.ideas.add("old", "webos");
+  await one.sync.run();
+  const two = await logged_in();
+  await two.ideas.remove(opened.id);
+  await two.sync.run();
+  await one.use();
+  await one.sync.run();
+  expect(one.texts()).toEqual([]);
+  await one.ideas.edit(opened, "typed", "webos");
+  await one.sync.run();
+  expect(one.texts()).toEqual(["typed"]);
+  expect(await rows()).toMatchObject([{ text: "typed", deleted_at: null }]);
+});

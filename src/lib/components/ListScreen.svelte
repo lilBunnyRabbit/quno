@@ -85,6 +85,11 @@
     {:else}
       <li class="px-1 text-pretty text-foreground/80"><NoIdeas {sent} {filter} /></li>
     {/each}
+    <li class="flex justify-center">
+      <Button variant="quiet" class="text-ui! text-foreground/80" onclick={() => nav.open({ name: "sync" })}>
+        Sync and login
+      </Button>
+    </li>
   </ul>
 </div>
 

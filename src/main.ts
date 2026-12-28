@@ -6,6 +6,7 @@ import { save_left_edits } from "$lib/edits";
 import { ideas } from "$lib/ideas.svelte";
 import { nav } from "$lib/nav.svelte";
 import { add_shared, take_shared } from "$lib/shared";
+import { sync } from "$lib/sync.svelte";
 import { keep_updated } from "$lib/update";
 
 const LOAD_LIMIT_MS = 400;
@@ -24,7 +25,7 @@ await Promise.race([loading, new Promise((resolve) => setTimeout(resolve, LOAD_L
 
 nav.start((page) => page.name !== "edit" || ideas.find(page.id) !== undefined);
 
-void loading.then(save_left_edits);
+void loading.then(save_left_edits).finally(() => sync.start());
 
 mount(App, { target: document.getElementById("app")! });
 void keep_updated();

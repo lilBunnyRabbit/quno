@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { ideas } from "$lib/ideas.svelte";
+  import { ideas, TooLong } from "$lib/ideas.svelte";
   import Button from "./Button.svelte";
   import ProjectSheet, { type SheetOption } from "./ProjectSheet.svelte";
   import Toast from "./Toast.svelte";
@@ -61,8 +61,9 @@
       await onsave(project);
       problem = "";
       saved_at = performance.now();
-    } catch {
-      problem = "Couldn't save. Your text is still here, try again.";
+    } catch (error) {
+      problem =
+        error instanceof TooLong ? error.message : "Couldn't save. Your text is still here, try again.";
     } finally {
       saving = false;
     }

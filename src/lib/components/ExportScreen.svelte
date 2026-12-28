@@ -8,6 +8,7 @@
   import { count_ideas, iso_day } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { to_markdown } from "$lib/markdown";
+  import { sync } from "$lib/sync.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Button from "./Button.svelte";
   import IdeaCard from "./IdeaCard.svelte";
@@ -66,7 +67,7 @@
     if (!asking || just_asked()) return;
     const { ids } = asking;
     try {
-      await ideas.set_sent(ids, Date.now());
+      await ideas.set_state(ids, "in_progress");
     } catch {
       toasts.error("Couldn't mark them as sent. Try again.");
       return;
@@ -75,7 +76,7 @@
     for (const id of ids) selected.delete(id);
     toasts.show(`${count_ideas(ids.length)} marked as sent`, {
       label: "Undo",
-      run: () => ideas.set_sent(ids).catch(() => toasts.error("Couldn't undo. They are still under Sent.")),
+      run: () => ideas.set_state(ids, "new").catch(() => toasts.error("Couldn't undo. They are still under Sent.")),
     });
   }
 
@@ -174,10 +175,12 @@
         </Button>
       {/if}
     </div>
-    <p class="mt-3 text-ui text-balance text-foreground/80">
-      {asking
-        ? "Sent ideas move to the Sent list. Keep them in New if this was only a backup."
-        : "Your ideas are saved only on this device. Export them now and then to keep a copy."}
-    </p>
+    {#if asking || sync.only_here.length}
+      <p class="mt-3 text-ui text-balance text-foreground/80">
+        {asking
+          ? "Sent ideas move to the Sent list. Keep them in New if this was only a backup."
+          : `${count_ideas(sync.only_here.length)} ${sync.only_here.length === 1 ? "is" : "are"} saved only on this device. Export now and then to keep a copy.`}
+      </p>
+    {/if}
   </div>
 </div>

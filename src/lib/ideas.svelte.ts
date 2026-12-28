@@ -1,7 +1,20 @@
-import { change_ideas, delete_idea, is_sent, put_idea, read_ideas, type Idea } from "./db";
+import { MAX_PROJECT, MAX_TEXT, type Fields, type State } from "./api";
+import { change_ideas, is_sent, read_ideas, type Idea, type Written } from "./db";
+import { name_key } from "./project_name";
 import { clean_name, find_project, list_projects } from "./projects";
 
 const newest_first = (ideas: Idea[]): Idea[] => ideas.sort((a, b) => b.created - a.created);
+
+/** The server would refuse it. The message tells the owner why. */
+export class TooLong extends Error {}
+
+function check_length({ text = "", project = "" }: Fields): void {
+  const count = (value: number) => value.toLocaleString("en-GB");
+  if (text.length > MAX_TEXT) {
+    throw new TooLong(`Too long to save: ${count(text.length)} characters, at most ${count(MAX_TEXT)} fit in one idea.`);
+  }
+  if (project.length > MAX_PROJECT) throw new TooLong(`A project name can have at most ${MAX_PROJECT} characters.`);
+}
 
 /** Every change is written to the database first; a rejected call leaves the list as it was. */
 export class IdeaStore {
@@ -10,21 +23,32 @@ export class IdeaStore {
   /** Project names for the write screen. Only `load` and `refresh_recent` reorder it, so a save never moves a button. */
   recent = $state.raw<string[]>([]);
   readonly projects = $derived(list_projects(this.list));
+  /** Called after each change that has to reach the server. */
+  on_change: () => void = () => undefined;
 
   private loaded = false;
   private changes = 0;
   private asked_to_persist = false;
 
   async load(): Promise<void> {
-    const changes = this.changes;
+    await this.refresh();
+    this.refresh_recent();
+  }
+
+  /** Reads the ideas again without moving the project buttons. */
+  async refresh(): Promise<void> {
     try {
-      const ideas = await read_ideas();
-      if (changes === this.changes) this.list = newest_first(ideas);
+      let changes: number;
+      let ideas: Idea[];
+      do {
+        changes = this.changes;
+        ideas = await read_ideas();
+      } while (changes !== this.changes);
+      this.list = newest_first(ideas);
       this.readable = this.loaded = true;
     } catch {
       this.readable = false;
     }
-    this.refresh_recent();
   }
 
   refresh_recent(): void {
@@ -43,9 +67,10 @@ export class IdeaStore {
     // An unread list would let a name in another case become a second project.
     if (!this.loaded) await this.load();
     const now = Date.now();
-    const idea = { id: crypto.randomUUID(), text: text.trim(), project: this.resolve(project), created: now, updated: now };
-    await put_idea(idea);
-    this.show([idea]);
+    const fields = { text: text.trim(), project: this.resolve(project), created: now, updated: now };
+    check_length(fields);
+    const idea: Idea = { id: crypto.randomUUID(), ...fields, state: "new", note: "", state_by: null, state_at: null, revision: 0 };
+    await this.change([idea.id], () => ({ idea, fields }));
     if (!this.asked_to_persist) {
       this.asked_to_persist = true;
       void globalThis.navigator?.storage?.persist?.().catch(() => false);
@@ -53,42 +78,63 @@ export class IdeaStore {
     return idea;
   }
 
-  async edit(id: string, text: string, project: string): Promise<void> {
-    const idea = this.find(id);
-    if (!idea) throw new Error("The idea no longer exists");
-    const next = { text: text.trim(), project: this.resolve(project) };
-    if (next.text === idea.text && next.project === idea.project) return;
-    const updated = Date.now();
-    this.show(await change_ideas([id], (stored = idea) => ({ ...stored, ...next, updated })));
+  /**
+   * Saves only what differs from `before`, the idea as the owner saw it, so what arrived meanwhile in other fields stays.
+   * An idea deleted elsewhere comes back. Returns `before` with the edit; editing from there back to `before` undoes it.
+   */
+  async edit(before: Idea, text: string, project: string, updated = Date.now()): Promise<Idea> {
+    const fields: Fields = {};
+    if (text.trim() !== before.text) fields.text = text.trim();
+    if (name_key(project) !== name_key(before.project)) fields.project = this.resolve(project);
+    if (fields.text === undefined && fields.project === undefined) return before;
+    check_length(fields);
+    fields.updated = updated;
+    await this.change([before.id], (stored) => ({
+      idea: { ...(stored ?? before), ...fields },
+      fields: stored ? fields : { ...fields, deleted: false },
+    }));
+    return { ...before, ...fields };
   }
 
-  async remove(id: string): Promise<void> {
-    await delete_idea(id);
-    this.replace(this.list.filter((idea) => idea.id !== id));
+  /** Returns the idea as it was, for `bring_back`. */
+  async remove(id: string): Promise<Idea | undefined> {
+    const [removed] = await this.change([id], (stored) => stored && { idea: null, fields: { deleted: true } });
+    // Another window or device was first.
+    if (!removed) this.show([{ id, after: null }]);
+    return removed?.before;
   }
 
-  /** Marks ideas as sent, or as new again without a time. Their projects do not count as updated. */
-  async set_sent(ids: readonly string[], sent?: number): Promise<void> {
-    this.show(await change_ideas(ids, (stored) => stored && { ...stored, sent }));
+  async bring_back(idea: Idea): Promise<void> {
+    await this.change([idea.id], (stored) => ({ idea: stored ?? idea, fields: { deleted: false } }));
   }
 
-  /** Undoes a delete or an edit. An idea that is still there keeps its sent state, which has its own Undo. */
-  async restore(idea: Idea): Promise<void> {
-    this.show(await change_ideas([idea.id], (stored) => ({ ...idea, sent: (stored ?? idea).sent })));
+  /** The projects of the ideas do not count as updated. */
+  async set_state(ids: readonly string[], state: State): Promise<void> {
+    const state_at = Date.now();
+    await this.change(ids, (stored) =>
+      stored && stored.state !== state
+        ? { idea: { ...stored, state, state_by: "owner", state_at }, fields: { state } }
+        : undefined,
+    );
   }
 
   private resolve(project: string): string {
     return find_project(this.projects, project)?.name ?? clean_name(project);
   }
 
-  private show(written: Idea[]): void {
-    const ids = new Set(written.map(({ id }) => id));
-    this.replace(newest_first([...written, ...this.list.filter(({ id }) => !ids.has(id))]));
+  private async change(...args: Parameters<typeof change_ideas>): ReturnType<typeof change_ideas> {
+    const written = await change_ideas(...args);
+    if (written.length) {
+      this.show(written);
+      this.on_change();
+    }
+    return written;
   }
 
-  private replace(list: Idea[]): void {
+  private show(written: readonly Written[]): void {
+    const ids = new Set(written.map(({ id }) => id));
     this.changes++;
-    this.list = list;
+    this.list = newest_first([...written.flatMap(({ after }) => after ?? []), ...this.list.filter(({ id }) => !ids.has(id))]);
   }
 }
 

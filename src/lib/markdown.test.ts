@@ -3,7 +3,9 @@ import type { Idea } from "./db";
 import { to_markdown } from "./markdown";
 
 const at = (day: number): number => new Date(2026, 11, day, 23, 30).getTime();
-const idea = (text: string, project: string, day: number): Idea => ({ id: text, text, project, created: at(day), updated: at(day) });
+const idea = (text: string, project: string, day: number): Idea => ({
+  id: text, text, project, created: at(day), updated: at(day), state: "new", note: "", state_by: null, state_at: null, revision: 1,
+});
 
 test("groups by project with local dates, ideas without a project last", () => {
   const ideas = [idea("Loose", "", 26), idea("Ghost lap", "harepin", 25), idea("Split view", "webos", 24), idea("Rain", "harepin", 5)];

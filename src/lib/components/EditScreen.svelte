@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { is_sent } from "$lib/db";
-  import { edits, leave_edit, leave_failed_delete, save_edit, show_saved } from "$lib/edits";
+  import { edits, leave_edit, leave_failed_delete, save_edit, show_saved, undo_delete } from "$lib/edits";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -38,8 +38,9 @@
   async function save(project: string) {
     if (finished || !idea) return;
     target = project;
+    let saved;
     try {
-      await save_edit(id, text, project);
+      saved = await save_edit(idea, text, project);
     } catch (error) {
       target = idea.project;
       throw error;
@@ -47,41 +48,41 @@
     if (left) return;
     finished = true;
     nav.back();
-    show_saved(idea);
+    show_saved(saved);
   }
 
   async function make_new() {
-    const time = ideas.find(id)?.sent;
+    const state = ideas.find(id)?.state ?? "new";
     try {
-      await ideas.set_sent([id]);
+      await ideas.set_state([id], "new");
     } catch {
       toasts.error("Couldn't move the idea to New");
       return;
     }
     toasts.show("Moved to New", {
       label: "Undo",
-      run: () => ideas.set_sent([id], time).catch(() => toasts.error("Couldn't undo. The idea is still in New.")),
+      run: () => ideas.set_state([id], state).catch(() => toasts.error("Couldn't undo. The idea is still in New.")),
     });
   }
 
   async function remove() {
     if (finished || !idea) return;
     finished = true;
-    const time = ideas.find(id)?.sent;
+    let removed;
     try {
-      await ideas.remove(id);
+      removed = (await ideas.remove(id)) ?? idea;
     } catch {
       finished = false;
       if (left) await leave_failed_delete(idea, text);
       else toasts.error("Couldn't delete the idea");
       return;
     }
+    const typed = edits.get(id);
     edits.drop(id);
     if (!left) nav.back();
-    const deleted = { ...idea, text: text.trim() || idea.text, sent: time };
     toasts.show("Idea deleted", {
       label: "Undo",
-      run: () => ideas.restore(deleted).catch(() => toasts.error("Couldn't bring the idea back")),
+      run: () => undo_delete(removed, typed).catch(() => toasts.error("Couldn't bring the idea back")),
     });
   }
 

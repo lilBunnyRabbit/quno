@@ -1,7 +1,9 @@
 import type { Idea } from "./db";
-import { ideas } from "./ideas.svelte";
+import { draft } from "./draft.svelte";
+import { ideas, TooLong } from "./ideas.svelte";
 import { nav } from "./nav.svelte";
 import { toasts, type ToastAction } from "./toast.svelte";
+import { add_shared } from "./shared";
 import { read_unsaved, write_unsaved } from "./unsaved";
 
 /** Changed texts that are not in the database yet, by idea, so a second edit never replaces a first that failed to save. */
@@ -42,13 +44,20 @@ export class Edits {
 
 export const edits = new Edits();
 
-export async function save_edit(id: string, text: string, project: string): Promise<void> {
-  await ideas.edit(id, text, project);
-  // The idea may have been opened again and typed in while this was saving.
-  if (edits.get(id) === text) edits.drop(id);
+/** An idea as the owner opened it and as the edit left it. */
+interface Edit {
+  before: Idea;
+  after: Idea;
 }
 
-type Outcome = "same" | "emptied" | "saved" | "failed";
+export async function save_edit(before: Idea, text: string, project: string): Promise<Edit> {
+  const after = await ideas.edit(before, text, project);
+  // The idea may have been opened again and typed in while this was saving.
+  if (edits.get(before.id) === text) edits.drop(before.id);
+  return { before, after };
+}
+
+type Outcome = "same" | "emptied" | Edit | { failed: string };
 
 const is_open = (id: string): boolean => nav.page.name === "edit" && nav.page.id === id;
 
@@ -60,64 +69,79 @@ async function settle(before: Idea, text: string, project = before.project): Pro
   }
   edits.set(id, text);
   try {
-    await save_edit(id, text, project);
-    return "saved";
-  } catch {
-    return "failed";
+    return await save_edit(before, text, project);
+  } catch (error) {
+    return { failed: error instanceof TooLong ? error.message : "Couldn't save your changes" };
   }
 }
 
-const undo_to = (before: Idea[]): ToastAction => ({
+const undo = (done: Edit[]): ToastAction => ({
   label: "Undo",
   run: async () => {
     try {
-      for (const idea of before) await ideas.restore(idea);
+      for (const { before, after } of done) await ideas.edit(after, before.text, before.project, before.updated);
     } catch {
       toasts.error("Couldn't undo. Your changes are still saved.");
     }
   },
 });
 
-export function show_saved(...before: Idea[]): void {
-  toasts.show(before.length === 1 ? "Changes saved" : `Changes to ${before.length} ideas saved`, undo_to(before));
+export function show_saved(...done: Edit[]): void {
+  toasts.show(done.length === 1 ? "Changes saved" : `Changes to ${done.length} ideas saved`, undo(done));
 }
 
-function show_failed(id: string): void {
-  toasts.error("Couldn't save your changes", { label: "Keep editing", run: () => resume_edit(id) });
+function show_failed(id: string, reason: string): void {
+  toasts.error(reason, { label: "Keep editing", run: () => resume_edit(id) });
 }
 
 /** Leaving the edit screen saves it. */
 export async function leave_edit(before: Idea, text: string, project?: string): Promise<void> {
   const outcome = await settle(before, text, project);
+  if (outcome === "same") return;
   if (outcome === "emptied") toasts.show("An idea can't be empty, so the old text is kept");
-  else if (outcome === "failed") show_failed(before.id);
-  else if (outcome === "saved" && !is_open(before.id)) show_saved(before);
+  else if ("failed" in outcome) show_failed(before.id, outcome.failed);
+  else if (!is_open(before.id)) show_saved(outcome);
 }
 
 /** The edit screen was left during a delete that then failed, so its text still has to be saved. */
 export async function leave_failed_delete(before: Idea, text: string): Promise<void> {
   const outcome = await settle(before, text);
-  if (outcome === "failed") show_failed(before.id);
-  else if (outcome === "saved") toasts.error("Couldn't delete the idea. Changes saved.", undo_to([before]));
-  else toasts.error("Couldn't delete the idea");
+  if (typeof outcome === "string") toasts.error("Couldn't delete the idea");
+  else if ("failed" in outcome) show_failed(before.id, outcome.failed);
+  else toasts.error("Couldn't delete the idea. Changes saved.", undo([outcome]));
+}
+
+/** Brings a deleted idea back, together with text that was typed but not saved before the delete. */
+export async function undo_delete(idea: Idea, typed?: string): Promise<void> {
+  if (typed !== undefined) edits.set(idea.id, typed);
+  await ideas.bring_back(idea);
+  if (typed === undefined) return;
+  const outcome = await settle(idea, typed);
+  if (typeof outcome === "object" && "failed" in outcome) show_failed(idea.id, outcome.failed);
 }
 
 /** Closing the app counts as leaving too: saves what it cut short, and tries again what failed before. */
 export async function save_left_edits(): Promise<void> {
   if (!ideas.readable) return;
-  const saved: Idea[] = [];
-  let failed: string | undefined;
+  const saved: Edit[] = [];
+  let failed: [id: string, reason: string] | undefined;
   for (const id of edits.ids()) {
     const idea = ideas.find(id);
     const text = edits.get(id);
-    if (!idea) edits.drop(id);
     // An idea opened since the start saves itself when it is left.
-    if (!idea || text === undefined || is_open(id)) continue;
+    if (text === undefined || is_open(id)) continue;
+    if (!idea) {
+      // Deleted on another device before this text could be saved.
+      draft.set(add_shared(draft.text, text.trim()));
+      edits.drop(id);
+      continue;
+    }
     const outcome = await settle(idea, text);
-    if (outcome === "saved" && !is_open(id)) saved.push(idea);
-    if (outcome === "failed") failed = id;
+    if (typeof outcome === "string") continue;
+    if ("failed" in outcome) failed = [id, outcome.failed];
+    else if (!is_open(id)) saved.push(outcome);
   }
-  if (failed) show_failed(failed);
+  if (failed) show_failed(...failed);
   else if (saved.length) show_saved(...saved);
 }
 

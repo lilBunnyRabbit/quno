@@ -7,6 +7,8 @@ export const iso_day = (time: number): string => {
 
 export const count_ideas = (count: number): string => (count === 1 ? "1 idea" : `${count} ideas`);
 
+export const count_changes = (count: number): string => (count === 1 ? "1 change" : `${count} changes`);
+
 export const count_new = (count: number): string =>
   count === 0 ? "No new ideas" : count === 1 ? "1 new idea" : `${count} new ideas`;
 

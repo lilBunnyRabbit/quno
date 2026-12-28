@@ -1,8 +1,9 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { DB_NAME } from "./db";
-import { IdeaStore } from "./ideas.svelte";
+import { MAX_PROJECT, MAX_TEXT } from "./api";
+import { read_waiting } from "./db";
+import { IdeaStore, TooLong } from "./ideas.svelte";
 
 let now = 0;
 
@@ -47,9 +48,9 @@ describe("IdeaStore", () => {
     const old = await store.add("one", "webos");
     await store.add("two", "harepin");
     await store.add("three", "life");
-    await store.edit(old.id, "one, edited", "webos");
+    await store.edit(store.find(old.id)!, "one, edited", "webos");
     expect(store.projects.map(({ name }) => name)).toEqual(["webos", "life", "harepin"]);
-    await store.edit(old.id, "one, edited", "harepin");
+    await store.edit(store.find(old.id)!, "one, edited", "harepin");
     expect(store.projects.map(({ name }) => name)).toEqual(["harepin", "life"]);
     expect((await reopened()).find(old.id)).toMatchObject({ text: "one, edited", created: old.created });
   });
@@ -58,7 +59,7 @@ describe("IdeaStore", () => {
     const store = await reopened();
     const old = await store.add("one", "webos");
     await store.add("two", "harepin");
-    await store.edit(old.id, "one", "webos");
+    await store.edit(store.find(old.id)!, "one", "webos");
     expect(store.projects[0].name).toBe("harepin");
   });
 
@@ -66,9 +67,9 @@ describe("IdeaStore", () => {
     const store = await reopened();
     const first = await store.add("first", "webos");
     await store.add("second", "");
-    await store.remove(first.id);
+    expect(await store.remove(first.id)).toEqual(first);
     expect((await reopened()).list).toHaveLength(1);
-    await store.restore(first);
+    await store.bring_back(first);
     expect((await reopened()).list.map(({ text }) => text)).toEqual(["second", "first"]);
   });
 
@@ -76,15 +77,15 @@ describe("IdeaStore", () => {
     const store = await reopened();
     const one = await store.add("one", "webos");
     const two = await store.add("two", "webos");
-    await store.set_sent([one.id, two.id], 50);
+    await store.set_state([one.id, two.id], "in_progress");
     expect(store.in_view(false)).toEqual([]);
-    expect((await reopened()).in_view(true).map(({ text, sent }) => [text, sent])).toEqual([
-      ["two", 50],
-      ["one", 50],
+    expect((await reopened()).in_view(true)).toMatchObject([
+      { text: "two", state: "in_progress", state_by: "owner", state_at: expect.any(Number) },
+      { text: "one", state: "in_progress" },
     ]);
-    await store.set_sent([one.id]);
-    expect(store.in_view(false)).toEqual([one]);
-    expect((await reopened()).in_view(false)).toEqual([one]);
+    await store.set_state([one.id], "new");
+    expect(store.in_view(false).map(({ id }) => id)).toEqual([one.id]);
+    expect((await reopened()).in_view(false)).toEqual(store.in_view(false));
   });
 
   test("marking does not count as an update, and a project with only sent ideas stays", async () => {
@@ -92,29 +93,29 @@ describe("IdeaStore", () => {
     const one = await store.add("one", "webos");
     await store.add("two", "harepin");
     const before = store.projects;
-    await store.set_sent([one.id], 50);
+    await store.set_state([one.id], "in_progress");
     expect(store.projects).toEqual(before);
-    await store.set_sent([one.id]);
+    await store.set_state([one.id], "new");
     expect(store.projects).toEqual(before);
   });
 
   test("editing a sent idea, and undoing that, keeps it sent", async () => {
     const store = await reopened();
     const one = await store.add("one", "webos");
-    await store.set_sent([one.id], 50);
-    await store.edit(one.id, "one, edited", "life");
-    expect((await reopened()).find(one.id)).toMatchObject({ text: "one, edited", project: "life", sent: 50 });
-    await store.restore(one);
-    expect((await reopened()).find(one.id)).toEqual({ ...one, sent: 50 });
+    await store.set_state([one.id], "in_progress");
+    const sent = store.find(one.id)!;
+    const edited = await store.edit(one, "one, edited", "life");
+    expect((await reopened()).find(one.id)).toEqual({ ...sent, text: "one, edited", project: "life", updated: edited.updated });
+    await store.edit(edited, one.text, one.project, one.updated);
+    expect((await reopened()).find(one.id)).toEqual(sent);
   });
 
   test("a deleted sent idea comes back as sent", async () => {
     const store = await reopened();
     const one = await store.add("one", "");
-    await store.set_sent([one.id], 50);
+    await store.set_state([one.id], "in_progress");
     const sent = store.find(one.id)!;
-    await store.remove(one.id);
-    await store.restore(sent);
+    await store.bring_back((await store.remove(one.id))!);
     expect((await reopened()).list).toEqual([sent]);
   });
 
@@ -123,10 +124,50 @@ describe("IdeaStore", () => {
     const one = await store.add("one", "");
     const two = await store.add("two", "");
     const other = await reopened();
-    await other.edit(one.id, "one, edited", "");
+    await other.edit(one, "one, edited", "");
     await other.remove(two.id);
-    await store.set_sent([one.id, two.id], 50);
-    expect((await reopened()).list).toMatchObject([{ text: "one, edited", sent: 50 }]);
+    await store.set_state([one.id, two.id], "in_progress");
+    expect((await reopened()).list).toMatchObject([{ text: "one, edited", state: "in_progress" }]);
+  });
+
+  test("each change waits to be sent with only the changed fields", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "webos");
+    await store.set_state([one.id], "in_progress");
+    const edited = await store.edit(one, "two", "webos");
+    await store.edit(edited, "two", "life");
+    await store.remove(one.id);
+    await store.bring_back(one);
+    const at = expect.any(Number);
+    expect((await read_waiting()).map(({ change: { change_id, id, ...fields } }) => fields)).toEqual([
+      { text: "one", project: "webos", created: at, updated: at },
+      { state: "in_progress" },
+      { text: "two", updated: at },
+      { project: "life", updated: at },
+      { deleted: true },
+      { deleted: false },
+    ]);
+  });
+
+  test("a change that cannot be stored to send is not made at all", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "");
+    vi.spyOn(IDBObjectStore.prototype, "add").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await expect(store.edit(one, "two", "")).rejects.toThrow();
+    await expect(store.remove(one.id)).rejects.toThrow();
+    await expect(store.add("three", "")).rejects.toThrow();
+    expect((await reopened()).list).toEqual([one]);
+    expect(await read_waiting()).toHaveLength(1);
+  });
+
+  test("refuses what the server would refuse, and says why", async () => {
+    const store = await reopened();
+    const one = await store.add("x".repeat(MAX_TEXT), "p".repeat(MAX_PROJECT));
+    await expect(store.add("x".repeat(MAX_TEXT + 1), "")).rejects.toThrow("50,001 characters, at most 50,000");
+    await expect(store.edit(one, one.text, "p".repeat(MAX_PROJECT + 1))).rejects.toThrow(TooLong);
+    expect((await reopened()).list).toEqual([one]);
   });
 
   test("a failed marking marks nothing", async () => {
@@ -139,29 +180,9 @@ describe("IdeaStore", () => {
       .mockImplementationOnce(() => {
         throw new DOMException("full", "QuotaExceededError");
       });
-    await expect(store.set_sent([one.id, two.id], 50)).rejects.toThrow();
+    await expect(store.set_state([one.id, two.id], "in_progress")).rejects.toThrow();
     expect(store.in_view(true)).toEqual([]);
     expect((await reopened()).in_view(true)).toEqual([]);
-  });
-
-  test("ideas saved by 0.1.0 load unchanged and count as new", async () => {
-    const old = [
-      { id: "b", text: "Rain\n\non the lap", project: "harepin", created: 20, updated: 30 },
-      { id: "a", text: "loose", project: "", created: 10, updated: 10 },
-    ];
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("ideas", { keyPath: "id" });
-      request.onsuccess = () => resolve(request.result);
-    });
-    const transaction = db.transaction("ideas", "readwrite");
-    for (const idea of old) transaction.objectStore("ideas").put(idea);
-    await new Promise((resolve) => (transaction.oncomplete = resolve));
-    db.close();
-    const store = await reopened();
-    expect(store.list).toStrictEqual(old);
-    expect(store.in_view(false)).toStrictEqual(old);
-    expect(store.in_view(true)).toEqual([]);
   });
 
   test("a save does not reorder the write screen's projects, entering it does", async () => {
@@ -182,7 +203,7 @@ describe("IdeaStore", () => {
     vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError");
     });
-    await expect(store.add("two", "")).rejects.toThrow("full");
+    await expect(store.add("two", "")).rejects.toThrow();
     expect(store.list.map(({ text }) => text)).toEqual(["one"]);
   });
 

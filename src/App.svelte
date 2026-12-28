@@ -3,6 +3,7 @@
   import ExportScreen from "$lib/components/ExportScreen.svelte";
   import ListScreen from "$lib/components/ListScreen.svelte";
   import SearchScreen from "$lib/components/SearchScreen.svelte";
+  import SyncScreen from "$lib/components/SyncScreen.svelte";
   import WriteScreen from "$lib/components/WriteScreen.svelte";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
@@ -32,6 +33,8 @@
     <SearchScreen {filter} onfilter={(project) => (chosen = project)} />
   {:else if nav.page.name === "export"}
     <ExportScreen sent={nav.page.sent ?? false} {filter} onfilter={(project) => (chosen = project)} />
+  {:else if nav.page.name === "sync"}
+    <SyncScreen />
   {:else}
     {#key nav.page}
       <EditScreen id={nav.page.id} />

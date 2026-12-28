@@ -10,6 +10,8 @@
   import MagnifyingGlassIcon from "phosphor-svelte/lib/MagnifyingGlassIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import XIcon from "phosphor-svelte/lib/XIcon";
+  import { untrack } from "svelte";
+  import { MAX_PROJECT } from "$lib/api";
   import { count_ideas } from "$lib/format";
   import { clean_name, find_project, search_projects, type Project } from "$lib/projects";
   import Button from "./Button.svelte";
@@ -26,14 +28,18 @@
     onclose: () => void;
   }
 
-  const { title, projects, options = [], selected, creatable = false, onpick, onclose }: Props = $props();
+  const { title, projects: current, options = [], selected, creatable = false, onpick, onclose }: Props = $props();
+
+  // Read once: ideas that arrive from the server must not move a row under the finger.
+  const projects = untrack(() => current);
 
   let dialog: HTMLDialogElement;
   let query = $state("");
   const name = $derived(clean_name(query));
   const found = $derived(search_projects(projects, name));
   const exact = $derived(find_project(projects, name));
-  const can_create = $derived(creatable && name !== "" && !exact);
+  const too_long = $derived(name.length > MAX_PROJECT);
+  const can_create = $derived(creatable && name !== "" && !exact && !too_long);
 
   function open(element: HTMLDialogElement) {
     dialog = element;
@@ -94,7 +100,6 @@
       type="text"
       enterkeyhint="done"
       autocomplete="off"
-      maxlength="80"
       aria-label={creatable ? "Find or add a project" : "Find a project"}
       placeholder={creatable ? "Find or add a project" : "Find a project"}
     />
@@ -112,7 +117,11 @@
       {:else}
         {#if name || !options.length}
           <li class="px-4 py-4 text-pretty text-foreground/80">
-            {name ? "No project has that name." : "No projects yet. Type a name to add the first one."}
+            {#if creatable && too_long}
+              A project name can have at most {MAX_PROJECT} characters. This one has {name.length}.
+            {:else}
+              {name ? "No project has that name." : "No projects yet. Type a name to add the first one."}
+            {/if}
           </li>
         {/if}
       {/each}

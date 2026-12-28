@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Idea } from "./db";
 import { clean_name, find_project, list_projects, search_projects } from "./projects";
 
-const idea = (project: string, updated: number): Idea => ({ id: `${project}${updated}`, text: "x", project, created: 0, updated });
+const idea = (project: string, updated: number): Idea => ({ id: `${project}${updated}`, text: "x", project, created: 0, updated, state: "new", note: "", state_by: null, state_at: null, revision: 1 });
 
 const projects = list_projects([idea("webos", 1), idea("harepin", 5), idea("", 9), idea("Life", 3), idea("webos", 4)]);
 

@@ -8,6 +8,7 @@
   import Button from "./Button.svelte";
   import IdeaEditor from "./IdeaEditor.svelte";
   import Mark from "./Mark.svelte";
+  import SyncSign from "./SyncSign.svelte";
 
   ideas.refresh_recent();
 
@@ -41,7 +42,8 @@
       class="mx-auto flex min-h-15 w-full max-w-2xl shrink-0 items-center gap-2.5 pt-[env(safe-area-inset-top)] pr-1 pl-4 short:min-h-11"
     >
       <Mark class="size-6 text-primary" />
-      <h1 class="flex-1 text-lg font-semibold">quno</h1>
+      <h1 class="text-lg font-semibold">quno</h1>
+      <div class="flex min-w-0 flex-1"><SyncSign /></div>
       {#if !ideas.readable}
         <p class="pr-3 text-ui text-error">Can't read your saved ideas</p>
       {:else if ideas.list.length}

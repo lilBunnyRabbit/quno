@@ -3,7 +3,9 @@ import type { Idea } from "./db";
 import { search_ideas } from "./search";
 
 const ideas = ["Čista cesta\nza žabe", "Ghost lap in the rain", "ĐAKOVO trip"].map(
-  (text, index): Idea => ({ id: `${index}`, text, project: "", created: 0, updated: 0, sent: index ? 1 : undefined }),
+  (text, index): Idea => ({
+    id: `${index}`, text, project: "", created: 0, updated: 0, state: index ? "in_progress" : "new", note: "", state_by: null, state_at: null, revision: 1,
+  }),
 );
 const found = (query: string): string[] => search_ideas(ideas, query).map(({ id }) => id);
 

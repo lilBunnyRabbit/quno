@@ -1,6 +1,6 @@
 # quno
 
-Write ideas down before they are gone. A phone app (PWA) that works offline and keeps ideas on the device.
+Write ideas down before they are gone. A phone app (PWA) that saves ideas on the device first, works offline, and syncs with your own server after you log in.
 
 Live: https://lilbunnyrabbit.github.io/quno/
 
@@ -18,7 +18,7 @@ bun run db:migrate:local
 bun run build && bunx wrangler dev
 ```
 
-For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/` on to the Worker. A client that is not a browser must send the `Origin` header itself:
+Log in with the token from `.dev.vars`: "Log in to sync" at the top of the write screen. For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/` on to the Worker. A client that is not a browser must send the `Origin` header itself:
 
 ```sh
 url=http://localhost:8787

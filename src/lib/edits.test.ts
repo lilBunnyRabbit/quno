@@ -2,7 +2,9 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Idea } from "./db";
-import { Edits, edits, leave_edit, save_left_edits } from "./edits";
+import { MAX_TEXT } from "./api";
+import { draft } from "./draft.svelte";
+import { Edits, edits, leave_edit, save_left_edits, undo_delete } from "./edits";
 import { ideas } from "./ideas.svelte";
 import { nav } from "./nav.svelte";
 import { toasts } from "./toast.svelte";
@@ -66,15 +68,16 @@ describe("leaving an edit", () => {
     expect(reopened.get(other.id)).toBe("other, edited");
   });
 
-  test("the next start saves every edit that was cut short and drops those of deleted ideas", async () => {
+  test("the next start saves every edit that was cut short and keeps the text of a deleted idea in the draft", async () => {
     const other = await ideas.add("other", "");
     edits.set(idea.id, "new text");
     edits.set(other.id, "other, edited");
-    edits.set("gone", "text");
+    edits.set("gone", "typed text");
     await save_left_edits();
     expect(ideas.find(idea.id)?.text).toBe("new text");
     expect(ideas.find(other.id)?.text).toBe("other, edited");
     expect(edits.ids()).toEqual([]);
+    expect(draft.text).toBe("typed text");
     expect(toasts.current?.text).toBe("Changes to 2 ideas saved");
     await toasts.current?.action?.run();
     expect(ideas.find(idea.id)).toEqual(idea);
@@ -110,5 +113,20 @@ describe("leaving an edit", () => {
     edits.set(idea.id, "new text and more");
     await saving;
     expect(edits.get(idea.id)).toBe("new text and more");
+  });
+
+  test("a text that is too long stays unsaved and says why", async () => {
+    const long = "x".repeat(MAX_TEXT + 1);
+    await leave_edit(idea, long);
+    expect(ideas.find(idea.id)).toEqual(idea);
+    expect(edits.get(idea.id)).toBe(long);
+    expect(toasts.current).toMatchObject({ text: expect.stringContaining("at most 50,000"), error: true });
+  });
+
+  test("Undo of a delete brings back text that was not saved yet", async () => {
+    const removed = await ideas.remove(idea.id);
+    await undo_delete(removed!, "typed");
+    expect(ideas.find(idea.id)).toMatchObject({ text: "typed", project: "webos" });
+    expect(edits.ids()).toEqual([]);
   });
 });
