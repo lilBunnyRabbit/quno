@@ -105,6 +105,7 @@ export class Sync {
       return `${(error as Failure).message} Try again later.`;
     }
     this.login = "in";
+    this.problem = "";
     // The screen that comes next then has the projects from the server, unless they take long.
     await Promise.race([this.run(), new Promise((resolve) => setTimeout(resolve, FIRST_RUN_MS))]);
     return "";
@@ -149,6 +150,8 @@ export class Sync {
       if (has_status(error, 401)) this.login = "out";
       this.problem = error instanceof Failure ? error.message : "This device can't read or save its ideas.";
     }
+    // Always, because another window may have received ideas that this one will not get again.
+    await this.ideas.refresh();
     try {
       const waiting = await read_waiting();
       this.unsent = this.find_unsent(waiting);
@@ -190,10 +193,7 @@ export class Sync {
   private async receive(): Promise<void> {
     for (let more = true; more; ) {
       const page = await call<ChangesPage>("GET", `changes?since=${await read_seq()}`);
-      if (page.ideas.length) {
-        await store_answer(page.ideas, page.seq);
-        await this.ideas.refresh();
-      }
+      if (page.ideas.length) await store_answer(page.ideas, page.seq);
       more = page.more;
     }
   }

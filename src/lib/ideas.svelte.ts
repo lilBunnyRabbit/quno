@@ -16,6 +16,12 @@ function check_length({ text = "", project = "" }: Fields): void {
   if (project.length > MAX_PROJECT) throw new TooLong(`A project name can have at most ${MAX_PROJECT} characters.`);
 }
 
+/** An idea right before an edit, with what had arrived meanwhile, and right after it. */
+export interface Edit {
+  before: Idea;
+  after: Idea;
+}
+
 /** Every change is written to the database first; a rejected call leaves the list as it was. */
 export class IdeaStore {
   list = $state.raw<Idea[]>([]);
@@ -79,21 +85,21 @@ export class IdeaStore {
   }
 
   /**
-   * Saves only what differs from `before`, the idea as the owner saw it, so what arrived meanwhile in other fields stays.
-   * An idea deleted elsewhere comes back. Returns `before` with the edit; editing from there back to `before` undoes it.
+   * Saves only what differs from `seen`, the idea as the owner saw it, so what arrived meanwhile in other fields stays.
+   * New text brings back an idea that was deleted elsewhere, also when this device has not heard of the delete yet.
    */
-  async edit(before: Idea, text: string, project: string, updated = Date.now()): Promise<Idea> {
+  async edit(seen: Idea, text: string, project: string, updated = Date.now()): Promise<Edit> {
     const fields: Fields = {};
-    if (text.trim() !== before.text) fields.text = text.trim();
-    if (name_key(project) !== name_key(before.project)) fields.project = this.resolve(project);
-    if (fields.text === undefined && fields.project === undefined) return before;
+    if (text.trim() !== seen.text) fields.text = text.trim();
+    if (name_key(project) !== name_key(seen.project)) fields.project = this.resolve(project);
+    if (fields.text === undefined && fields.project === undefined) return { before: seen, after: seen };
     check_length(fields);
     fields.updated = updated;
-    await this.change([before.id], (stored) => ({
-      idea: { ...(stored ?? before), ...fields },
-      fields: stored ? fields : { ...fields, deleted: false },
+    const [{ before = seen }] = await this.change([seen.id], (stored) => ({
+      idea: { ...(stored ?? seen), ...fields },
+      fields: stored && fields.text === undefined ? fields : { ...fields, deleted: false },
     }));
-    return { ...before, ...fields };
+    return { before, after: { ...before, ...fields } };
   }
 
   /** Returns the idea as it was, for `bring_back`. */

@@ -359,3 +359,57 @@ test("text typed into an idea that was deleted elsewhere brings the idea back", 
   expect(one.texts()).toEqual(["typed"]);
   expect(await rows()).toMatchObject([{ text: "typed", deleted_at: null }]);
 });
+
+test("text saved before the device hears of a delete elsewhere brings the idea back", async () => {
+  const one = await logged_in();
+  const opened = await one.ideas.add("old", "webos");
+  await one.sync.run();
+  const two = await logged_in();
+  await two.ideas.remove(opened.id);
+  await two.sync.run();
+  await one.use();
+  await one.ideas.edit(opened, "typed offline", "webos");
+  await one.sync.run();
+  expect(one.texts()).toEqual(["typed offline"]);
+  expect(await rows()).toMatchObject([{ text: "typed offline", deleted_at: null }]);
+});
+
+test("Undo of an edit returns to the text that arrived while the idea was open", async () => {
+  const one = await logged_in();
+  const opened = await one.ideas.add("old", "webos");
+  await one.sync.run();
+  const two = await logged_in();
+  await two.ideas.edit(two.ideas.list[0], "newer", "webos");
+  await two.sync.run();
+  await one.use();
+  await one.sync.run();
+  const { before, after } = await one.ideas.edit(opened, "typed", "webos");
+  await one.ideas.edit(after, before.text, before.project, before.updated);
+  await one.sync.run();
+  expect(await rows()).toMatchObject([{ text: "newer" }]);
+});
+
+test("a second window shows what the first one received", async () => {
+  const one = await logged_in();
+  const window = new IdeaStore();
+  await window.load();
+  const two = await logged_in();
+  await two.ideas.add("from two", "");
+  await two.sync.run();
+  await one.use();
+  await one.sync.run();
+  await new Sync(window).run();
+  expect(window.list).toEqual(one.ideas.list);
+  expect(window.list).toHaveLength(1);
+});
+
+test("a login clears the message of the run before it", async () => {
+  const one = await new Phone().use();
+  await one.sync.run();
+  let problem: string | undefined;
+  one.before_answer = async () => {
+    one.before_answer = async () => (problem = one.sync.problem);
+  };
+  await one.sync.log_in(TOKEN);
+  expect(problem).toBe("");
+});

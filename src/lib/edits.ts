@@ -1,6 +1,6 @@
 import type { Idea } from "./db";
 import { draft } from "./draft.svelte";
-import { ideas, TooLong } from "./ideas.svelte";
+import { ideas, TooLong, type Edit } from "./ideas.svelte";
 import { nav } from "./nav.svelte";
 import { toasts, type ToastAction } from "./toast.svelte";
 import { add_shared } from "./shared";
@@ -44,17 +44,11 @@ export class Edits {
 
 export const edits = new Edits();
 
-/** An idea as the owner opened it and as the edit left it. */
-interface Edit {
-  before: Idea;
-  after: Idea;
-}
-
-export async function save_edit(before: Idea, text: string, project: string): Promise<Edit> {
-  const after = await ideas.edit(before, text, project);
+export async function save_edit(seen: Idea, text: string, project: string): Promise<Edit> {
+  const done = await ideas.edit(seen, text, project);
   // The idea may have been opened again and typed in while this was saving.
-  if (edits.get(before.id) === text) edits.drop(before.id);
-  return { before, after };
+  if (edits.get(seen.id) === text) edits.drop(seen.id);
+  return done;
 }
 
 type Outcome = "same" | "emptied" | Edit | { failed: string };

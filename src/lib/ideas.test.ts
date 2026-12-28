@@ -104,9 +104,9 @@ describe("IdeaStore", () => {
     const one = await store.add("one", "webos");
     await store.set_state([one.id], "in_progress");
     const sent = store.find(one.id)!;
-    const edited = await store.edit(one, "one, edited", "life");
-    expect((await reopened()).find(one.id)).toEqual({ ...sent, text: "one, edited", project: "life", updated: edited.updated });
-    await store.edit(edited, one.text, one.project, one.updated);
+    const { before, after } = await store.edit(one, "one, edited", "life");
+    expect((await reopened()).find(one.id)).toEqual({ ...sent, text: "one, edited", project: "life", updated: after.updated });
+    await store.edit(after, before.text, before.project, before.updated);
     expect((await reopened()).find(one.id)).toEqual(sent);
   });
 
@@ -134,15 +134,15 @@ describe("IdeaStore", () => {
     const store = await reopened();
     const one = await store.add("one", "webos");
     await store.set_state([one.id], "in_progress");
-    const edited = await store.edit(one, "two", "webos");
-    await store.edit(edited, "two", "life");
+    const { after } = await store.edit(one, "two", "webos");
+    await store.edit(after, "two", "life");
     await store.remove(one.id);
     await store.bring_back(one);
     const at = expect.any(Number);
     expect((await read_waiting()).map(({ change: { change_id, id, ...fields } }) => fields)).toEqual([
       { text: "one", project: "webos", created: at, updated: at },
       { state: "in_progress" },
-      { text: "two", updated: at },
+      { text: "two", updated: at, deleted: false },
       { project: "life", updated: at },
       { deleted: true },
       { deleted: false },
