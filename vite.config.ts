@@ -4,7 +4,6 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  base: "/quno/",
   resolve: { alias: { $lib: "/src/lib" } },
   plugins: [
     tailwindcss(),
@@ -13,11 +12,11 @@ export default defineConfig({
       registerType: "prompt",
       injectRegister: null,
       includeAssets: ["favicon.svg", "apple-touch-icon-180x180.png"],
-      workbox: { globPatterns: ["**/*.{js,css,html,woff2,svg}"] },
+      workbox: { globPatterns: ["**/*.{js,css,html,woff2,svg}"], navigateFallbackDenylist: [/^\/api\//] },
       manifest: {
-        id: "/quno/",
-        scope: "/quno/",
-        start_url: "/quno/",
+        id: "/",
+        scope: "/",
+        start_url: "/",
         name: "quno",
         short_name: "quno",
         description: "Write ideas down before they are gone.",
@@ -25,7 +24,7 @@ export default defineConfig({
         background_color: "#17252c",
         theme_color: "#17252c",
         share_target: {
-          action: "/quno/",
+          action: "/",
           method: "GET",
           params: { title: "title", text: "text", url: "url" },
         },
