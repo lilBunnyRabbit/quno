@@ -11,7 +11,8 @@ export async function keep_updated(): Promise<void> {
 
   // Sharing hides the app, and a restart would lose the question whether to mark the shared ideas as in progress.
   // So does fetching the token from a password manager, which would lose the login screen.
-  const can_restart = () => document.hidden && nav.page.name !== "select" && nav.page.name !== "sync";
+  // A change of what agents can see may still wait for its answer.
+  const can_restart = () => document.hidden && nav.page.name !== "select" && nav.page.name !== "sync" && nav.page.name !== "agents";
 
   const reload_if_hidden = () => {
     if (outdated && can_restart()) location.reload();
