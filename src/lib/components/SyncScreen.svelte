@@ -125,7 +125,7 @@
             The server did not accept this. It is still saved on this device. Open the idea to change it, or try again.
           </p>
           <ul class="grid gap-3">
-            {#each sync.refused as { idea, reason }, index (index)}
+            {#each sync.refused as { idea, reason } (idea.id)}
               <IdeaCard
                 {idea}
                 onclick={() => nav.open({ name: "edit", id: idea.id })}

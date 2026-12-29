@@ -63,6 +63,8 @@
 
 /* Opens at its button: below, above or beside it, whichever has room. As a last resort it is cut and scrolls. */
 @utility state-menu {
+  /* Without anchor positioning it opens in the middle of the screen. */
+  margin: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
 
