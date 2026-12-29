@@ -8,8 +8,15 @@ const TO_WORKER = { target: WORKER, changeOrigin: true, headers: { origin: WORKE
 
 export default defineConfig({
   resolve: { alias: { $lib: "/src/lib" } },
-  // The Worker accepts changes only from its own origin.
-  server: { proxy: { "/api": TO_WORKER, "/mcp": TO_WORKER } },
+  server: {
+    // The Worker accepts changes only from its own origin.
+    proxy: { "/api": TO_WORKER, "/mcp": TO_WORKER },
+    // The first line repeats Vite's defaults, which this list replaces. The second holds tokens and local ideas.
+    fs: { deny: [
+      ".env", ".env.*", "*.{crt,pem}", "**/.git/**",
+      "**/.agent-tokens/**", ".dev.vars*", "**/.wrangler/**",
+    ] },
+  },
   plugins: [
     tailwindcss(),
     svelte(),
