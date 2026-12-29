@@ -20,6 +20,8 @@ function check_length({ text = "", project = "" }: Fields): void {
 export interface Edit {
   before: Idea;
   after: Idea;
+  /** The idea was deleted elsewhere, and the new text brought it back. */
+  revived?: boolean;
 }
 
 export interface Undone {
@@ -100,11 +102,11 @@ export class IdeaStore {
     if (fields.text === undefined && fields.project === undefined) return { before: seen, after: seen };
     check_length(fields);
     fields.updated = updated;
-    const [{ before = seen }] = await this.change([seen.id], (stored) => ({
+    const [{ before }] = await this.change([seen.id], (stored) => ({
       idea: { ...(stored ?? seen), ...fields },
       fields: stored && fields.text === undefined ? fields : { ...fields, deleted: false },
     }));
-    return { before, after: { ...before, ...fields } };
+    return { before: before ?? seen, after: { ...(before ?? seen), ...fields }, revived: !before };
   }
 
   /**

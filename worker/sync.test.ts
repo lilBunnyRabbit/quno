@@ -491,6 +491,17 @@ test("Undo of an edit takes back only the field that has nothing newer", async (
   expect(toasts.current?.text).toBe("Undone, but newer changes are kept");
 });
 
+test("Undo of an edit that brought a deleted idea back keeps the idea and says so", async () => {
+  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
+  await elsewhere((store) => store.remove(idea.id));
+  await one.sync.run();
+  expect(one.texts()).toEqual([]);
+  await leave_edit(idea, "typed here");
+  await toasts.current!.action!.run();
+  await everywhere({ text: "old" });
+  expect(toasts.current?.text).toBe("Undone. The idea was deleted on another device, but it stays here now.");
+});
+
 test("Undo of an edit does not bring back an idea that was deleted elsewhere since", async () => {
   const { one, idea, elsewhere } = await two_with("old", "webos");
   await leave_edit(idea, "typed here");

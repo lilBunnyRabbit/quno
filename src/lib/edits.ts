@@ -95,7 +95,11 @@ const undo = (done: Edit[]): ToastAction => ({
       toasts.error("Couldn't undo. Your changes are still saved.");
       return;
     }
-    show_undone(sum);
+    if (sum.undone === sum.total && done.some(({ revived }) => revived)) {
+      toasts.show("Undone. The idea was deleted on another device, but it stays here now.");
+    } else {
+      show_undone(sum);
+    }
   },
 });
 
