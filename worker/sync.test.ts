@@ -456,6 +456,19 @@ test("text typed and taken back does not overwrite newer text at the next start"
   await everywhere({ text: "newer" });
 });
 
+test("a failed move of an idea that was not typed in does not overwrite newer text at the next start", async () => {
+  const { idea, elsewhere, everywhere } = await two_with("old", "webos");
+  const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await leave_edit(idea, "old", "life");
+  expect(toasts.current).toMatchObject({ error: true });
+  put.mockRestore();
+  await elsewhere((store, there) => store.edit(there, "newer", "webos"));
+  await save_left_edits();
+  await everywhere({ text: "newer", project: "webos" });
+});
+
 test("Undo of an edit leaves newer text from another device alone and says so", async () => {
   const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
   await leave_edit(idea, "typed here");

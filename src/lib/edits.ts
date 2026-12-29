@@ -67,7 +67,8 @@ async function settle(before: Idea, text: string, project = before.project): Pro
     edits.drop(id);
     return text.trim() ? "same" : "emptied";
   }
-  edits.set(id, text);
+  // Text that was not typed must not be saved at the next start, when only the move fails here.
+  keep_typed(before, text);
   try {
     return await save_edit(before, text, project);
   } catch (error) {

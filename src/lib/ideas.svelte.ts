@@ -144,8 +144,6 @@ export class IdeaStore {
   /** Returns the idea as it was, for `bring_back`. */
   async remove(id: string): Promise<Idea | undefined> {
     const [removed] = await this.change([id], (stored) => stored && { idea: null, fields: { deleted: true } });
-    // Another window or device was first.
-    if (!removed) this.show([{ id, after: null }]);
     return removed?.before;
   }
 
@@ -177,6 +175,8 @@ export class IdeaStore {
       this.show(written);
       this.on_change();
     }
+    // Something was skipped, so another window may have been first and the list here is old.
+    if (written.length < args[0].length) await this.refresh();
     return written;
   }
 

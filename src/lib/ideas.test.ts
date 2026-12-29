@@ -181,6 +181,21 @@ describe("IdeaStore", () => {
     expect((await reopened()).list).toMatchObject([{ text: "two", state: "done" }, { text: "one", state: "new" }]);
   });
 
+  test("an action that another window was first with brings the list up to date", async () => {
+    const store = await reopened();
+    const one = await store.add("one", "");
+    const two = await store.add("two", "");
+    await store.set_state([two.id], "done");
+    const other = await reopened();
+    await other.remove(one.id);
+    await other.set_state([two.id], "new");
+    expect(await store.undo_add(one)).toBe(true);
+    expect(store.list).toEqual(other.list);
+    await other.set_state([two.id], "done");
+    expect(await store.set_state([two.id], "done")).toEqual([]);
+    expect(store.list).toEqual(other.list);
+  });
+
   test("a failed marking marks nothing", async () => {
     const store = await reopened();
     const one = await store.add("one", "");
