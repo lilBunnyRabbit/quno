@@ -50,7 +50,7 @@ test("only the token of an agent opens /mcp, and it opens nothing else", async (
         body: method === "POST" ? "{" : undefined,
       });
       expect(response.status).toBe(401);
-      expect(response.headers.get("www-authenticate")).toBe("Bearer");
+      expect(response.headers.get("www-authenticate")).toContain(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`);
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
   }

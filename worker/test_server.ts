@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { createTestHarness } from "wrangler";
 import { manage_agents, type Target } from "../scripts/agents";
 
-export const ORIGIN = "https://quno.test";
+/** The test server passes everything on as http, which the login for ChatGPT accepts only from this machine. */
+export const ORIGIN = "http://localhost";
 export const TOKEN = "test-token";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 

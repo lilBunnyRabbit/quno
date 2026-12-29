@@ -39,9 +39,11 @@ export async function manage_agents(args: string[], { url, server, folder, run_s
   }
 
   if (command === "remove") {
-    const [removed] = await run_sql(`DELETE FROM agents WHERE name = '${name}' RETURNING name`);
+    const [removed] = await run_sql(`DELETE FROM agents WHERE name = '${name}' RETURNING name, token_hash`);
     if (!removed) throw new Error(`There is no agent named ${name}.`);
     rmSync(join(folder, `${removed.name}.json`), { force: true });
+    // Connected by a login: the row holds a marker instead of a token's hash.
+    if (String(removed.token_hash).startsWith("oauth:")) return `Removed ${removed.name}. It has no access any more. Remove quno in its own settings too.`;
     return `Removed ${removed.name}. Its token no longer works. To disconnect Claude Code: claude mcp remove --scope user ${server}`;
   }
 

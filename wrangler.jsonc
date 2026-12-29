@@ -3,12 +3,14 @@
   "name": "quno",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/mcp", "/mcp/*"]
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/authorize", "/oauth/*", "/.well-known/*"]
   },
   "d1_databases": [{ "binding": "DB", "database_name": "quno", "database_id": "f5162bca-c89b-432f-8dbb-264af1bdd19a", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
   "secrets": { "required": ["OWNER_TOKEN"] }
 }

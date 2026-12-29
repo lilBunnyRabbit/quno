@@ -14,15 +14,20 @@ const cookie = (value: string, max_age: number): Record<string, string> => ({
   "set-cookie": `${COOKIE}=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${max_age}`,
 });
 
-async function is_owner_token(token: unknown, env: Env): Promise<boolean> {
+export async function is_owner_token(token: unknown, env: Env): Promise<boolean> {
   if (typeof token !== "string" || !env.OWNER_TOKEN) return false;
   const [given, expected] = await Promise.all([digest(token), digest(env.OWNER_TOKEN)]);
   return crypto.subtle.timingSafeEqual(given, expected);
 }
 
-export async function login(request: Request, env: Env): Promise<Response> {
+/** Every place that takes the owner's token counts against the same limit. */
+export async function limit_token_tries(request: Request, env: Env): Promise<void> {
   const { success } = await env.LOGIN_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" });
   if (!success) throw new ApiError(429, "too_many_attempts", "Too many login attempts. Try again in a minute.");
+}
+
+export async function login(request: Request, env: Env): Promise<Response> {
+  await limit_token_tries(request, env);
 
   const body = await read_json(request);
   if (!is_object(body) || !(await is_owner_token(body.token, env))) {

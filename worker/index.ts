@@ -1,16 +1,25 @@
+import { error_page, serve_approval } from "./approval";
 import { list_changes, save_changes } from "./changes";
 import { list_hidden, set_hidden } from "./hidden";
 import { serve_agent } from "./mcp";
+import { oauth_server, resource_metadata, RESOURCE_METADATA_PATH } from "./oauth";
 import { ApiError, failure_reason, require_own_origin } from "./respond";
 import { login, logout, logout_everywhere, require_session } from "./sessions";
 
-async function handle(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
+async function handle(request: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const route = `${request.method} ${url.pathname}`;
 
   if (url.pathname === "/mcp") return serve_agent(request, url, env);
 
   switch (route) {
+    case "GET /authorize":
+    case "POST /authorize":
+      return serve_approval(request, url, env);
+    case "GET /.well-known/oauth-authorization-server":
+    case "POST /oauth/token":
+      return oauth_server(url.origin).fetch(request, env, ctx);
+    case `GET ${RESOURCE_METADATA_PATH}`:
+      return resource_metadata(url.origin);
     case "POST /api/login":
       require_own_origin(request, url);
       return login(request, env);
@@ -43,13 +52,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
+    const url = new URL(request.url);
     try {
-      return await handle(request, env);
+      return await handle(request, url, env, ctx);
     } catch (error) {
-      if (error instanceof ApiError) return error.respond();
-      console.error(`${request.method} ${new URL(request.url).pathname} failed: ${failure_reason(error)}`);
-      return new ApiError(500, "server_error", "Something went wrong on the server.").respond();
+      const failure = error instanceof ApiError ? error : new ApiError(500, "server_error", "Something went wrong on the server.");
+      if (failure !== error) console.error(`${request.method} ${url.pathname} failed: ${failure_reason(error)}`);
+      return url.pathname === "/authorize" ? error_page(failure) : failure.respond();
     }
   },
 } satisfies ExportedHandler<Env>;

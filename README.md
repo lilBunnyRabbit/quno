@@ -18,7 +18,7 @@ bun run db:migrate:local
 bun run build && bunx wrangler dev
 ```
 
-Log in with the token from `.dev.vars`: "Log in to sync" at the top of the write screen. For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/` and `/mcp` on to the Worker. A client that is not a browser must send the `Origin` header itself:
+Log in with the token from `.dev.vars`: "Log in to sync" at the top of the write screen. For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/`, `/mcp` and the login for ChatGPT on to the Worker. A client that is not a browser must send the `Origin` header itself:
 
 ```sh
 url=http://localhost:8787
@@ -45,6 +45,18 @@ cat "<the printed file>" | claude mcp add-json --scope user quno-local -
 
 Run it outside of a Claude Code session. Claude Code keeps its own copy of the token, so you can delete the file afterwards. Check the connection with `/mcp` in a new session. To disconnect after removing the agent: `claude mcp remove --scope user quno-local`. With `--remote` the server is called `quno`.
 
+### ChatGPT
+
+ChatGPT connects with a login instead of a fixed token, and only to the live address. In ChatGPT, turn on developer mode, add a connector with the address `https://quno.lilbunnyrabbit.workers.dev/mcp` and choose OAuth. It opens a page of quno that says what ChatGPT may do. Type the token you log in with, then choose Allow. ChatGPT does not get that token.
+
+ChatGPT can do the same as other agents, and is called `chatgpt` in the list and on the ideas. There is one connection: allowing again ends the earlier one. It also ends after 90 days without use. To disconnect, which works at once:
+
+```sh
+bun run agent remove chatgpt --remote
+```
+
+Then remove the connector in ChatGPT too. An agent named `chatgpt` that you added with a fixed token is never replaced, so remove it before you connect ChatGPT. "Log out all devices" in the app does not disconnect agents.
+
 ## Deploy
 
 From the PC, after `bunx wrangler login`. Migrations go first, because the new code can need them:
@@ -52,6 +64,12 @@ From the PC, after `bunx wrangler login`. Migrations go first, because the new c
 ```sh
 bunx wrangler d1 migrations apply DB --remote
 bun run build && bunx wrangler deploy
+```
+
+The logins of ChatGPT are in a KV store. Before the first deploy that needs it, create it once, add the printed `id` to `OAUTH_KV` in `wrangler.jsonc`, and commit that:
+
+```sh
+bunx wrangler kv namespace create quno-oauth
 ```
 
 The login token is the secret `OWNER_TOKEN`; `bunx wrangler secret put OWNER_TOKEN` replaces it.
