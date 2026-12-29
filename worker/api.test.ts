@@ -1,27 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, expect, test } from "vitest";
-import { agent_sets, ORIGIN, reset, server, TOKEN, workers } from "./test_server";
-
-interface CallOptions {
-  body?: unknown;
-  cookie?: string;
-  headers?: Record<string, string>;
-}
-
-const call = (method: string, path: string, { body, cookie, headers }: CallOptions = {}) =>
-  server.fetch(`${ORIGIN}${path}`, {
-    method,
-    headers: { origin: ORIGIN, ...(cookie && { cookie }), ...headers },
-    body: typeof body === "string" || body === undefined ? body : JSON.stringify(body),
-  });
+import { agent_sets, call, log_in, reset, server, TOKEN, workers } from "./test_server";
 
 let session: string;
-
-const log_in = async (): Promise<string> => {
-  const response = await call("POST", "/api/login", { body: { token: TOKEN } });
-  expect(response.status).toBe(200);
-  return response.headers.get("set-cookie")!.split(";")[0];
-};
 
 const send = (...changes: object[]) =>
   call("POST", "/api/changes", { cookie: session, body: { changes: changes.map((change) => ({ change_id: randomUUID(), ...change })) } });

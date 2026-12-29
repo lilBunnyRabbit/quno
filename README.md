@@ -1,6 +1,6 @@
 # quno
 
-Write ideas down before they are gone. A phone app (PWA) that saves ideas on the device first, works offline, and syncs with your own server after you log in. Every idea has a state (new, in progress, done or dropped), and you choose which projects agents will be allowed to read.
+Write ideas down before they are gone. A phone app (PWA) that saves ideas on the device first, works offline, and syncs with your own server after you log in. Every idea has a state (new, in progress, done or dropped), and you choose which projects agents may read. Agents connect over MCP, read the ideas and set their state.
 
 Live: https://lilbunnyrabbit.github.io/quno/
 
@@ -18,7 +18,7 @@ bun run db:migrate:local
 bun run build && bunx wrangler dev
 ```
 
-Log in with the token from `.dev.vars`: "Log in to sync" at the top of the write screen. For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/` on to the Worker. A client that is not a browser must send the `Origin` header itself:
+Log in with the token from `.dev.vars`: "Log in to sync" at the top of the write screen. For work on the screens, run `bun dev` next to `wrangler dev`: it passes `/api/` and `/mcp` on to the Worker. A client that is not a browser must send the `Origin` header itself:
 
 ```sh
 url=http://localhost:8787
@@ -26,5 +26,23 @@ curl -c jar -H "Origin: $url" -d '{"token":"fake-token-for-local-use-only"}' $ur
 curl -b jar -H "Origin: $url" -d '{"changes":[{"change_id":"1","id":"a","text":"First idea"}]}' $url/api/changes
 curl -b jar "$url/api/changes?since=0"
 ```
+
+## Agents
+
+Agents connect to `/mcp`, each with its own token. They can list and read the ideas you do not hide, and set their state with a note. They cannot add, edit, move or delete ideas. The agent's name is shown on the ideas whose state it set.
+
+```sh
+bun run agent add claude      # 1 to 32 letters, digits, - or _
+bun run agent list
+bun run agent remove claude   # its token stops working at once
+```
+
+These work on the local database, `--remote` works on the real one. `add` writes the token to a file in `.agent-tokens/`, which git ignores, and prints the command that connects Claude Code:
+
+```sh
+cat "<the printed file>" | claude mcp add-json --scope user quno-local -
+```
+
+Run it outside of a Claude Code session. Claude Code keeps its own copy of the token, so you can delete the file afterwards. Check the connection with `/mcp` in a new session. To disconnect after removing the agent: `claude mcp remove --scope user quno-local`. With `--remote` the server is called `quno`.
 
 Pushing the `pwa` branch deploys to GitHub Pages. The older Go CLI lives on `master`.

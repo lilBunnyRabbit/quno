@@ -9,14 +9,26 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly headers: Record<string, string> = {},
   ) {
     super(message);
   }
 
   respond(): Response {
-    return Response.json({ error: { code: this.code, message: this.message } }, { status: this.status, headers: HEADERS });
+    return Response.json({ error: { code: this.code, message: this.message } }, { status: this.status, headers: { ...HEADERS, ...this.headers } });
   }
 }
+
+/** The session cookie is also sent from the owner's other workers.dev apps, which count as the same site. */
+export function require_own_origin(request: Request, url: URL): void {
+  if (request.headers.get("origin") !== url.origin) {
+    throw new ApiError(403, "wrong_origin", "Changes are accepted only from the app itself.");
+  }
+}
+
+/** What the log may say about an error. Other messages can quote the request, and with it an idea. D1 names only tables and columns. */
+export const failure_reason = (error: unknown): string =>
+  error instanceof Error && error.message.startsWith("D1_ERROR") ? error.message : "unexpected error";
 
 export async function read_json(request: Request): Promise<unknown> {
   try {

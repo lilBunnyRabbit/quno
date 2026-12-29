@@ -210,8 +210,8 @@ test("a change made while the server's answer is on its way is not undone by it"
   expect(one.sync.waiting).toBe(1);
 
   await one.ideas.remove(idea.id);
+  await agent_sets(idea.id, "new", "again");
   one.mode = "online";
-  one.before_answer = () => agent_sets(idea.id, "new", "again");
   await one.sync.run();
   expect(one.texts()).toEqual([]);
 });

@@ -4,11 +4,12 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
 const WORKER = "http://localhost:8787";
+const TO_WORKER = { target: WORKER, changeOrigin: true, headers: { origin: WORKER } };
 
 export default defineConfig({
   resolve: { alias: { $lib: "/src/lib" } },
   // The Worker accepts changes only from its own origin.
-  server: { proxy: { "/api": { target: WORKER, changeOrigin: true, headers: { origin: WORKER } } } },
+  server: { proxy: { "/api": TO_WORKER, "/mcp": TO_WORKER } },
   plugins: [
     tailwindcss(),
     svelte(),
@@ -16,7 +17,7 @@ export default defineConfig({
       registerType: "prompt",
       injectRegister: null,
       includeAssets: ["favicon.svg", "apple-touch-icon-180x180.png"],
-      workbox: { globPatterns: ["**/*.{js,css,html,woff2,svg}"], navigateFallbackDenylist: [/^\/api\//] },
+      workbox: { globPatterns: ["**/*.{js,css,html,woff2,svg}"], navigateFallbackDenylist: [/^\/api\//, /^\/mcp([/?]|$)/] },
       manifest: {
         id: "/",
         scope: "/",

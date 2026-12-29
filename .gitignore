@@ -5,6 +5,7 @@ dist
 .env
 .playwright-mcp/
 .wrangler
+.agent-tokens
 .dev.vars*
 !.dev.vars.example
 worker/worker-configuration.d.ts

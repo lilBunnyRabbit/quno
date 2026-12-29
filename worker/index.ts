@@ -1,11 +1,14 @@
 import { list_changes, save_changes } from "./changes";
 import { list_hidden, set_hidden } from "./hidden";
-import { ApiError } from "./respond";
+import { serve_agent } from "./mcp";
+import { ApiError, failure_reason, require_own_origin } from "./respond";
 import { login, logout, require_session } from "./sessions";
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const route = `${request.method} ${url.pathname}`;
+
+  if (url.pathname === "/mcp") return serve_agent(request, url, env);
 
   switch (route) {
     case "POST /api/login":
@@ -35,22 +38,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 }
 
-/** The session cookie is also sent from the owner's other workers.dev apps, which count as the same site. */
-function require_own_origin(request: Request, url: URL): void {
-  if (request.headers.get("origin") !== url.origin) {
-    throw new ApiError(403, "wrong_origin", "Changes are accepted only from the app itself.");
-  }
-}
-
 export default {
   async fetch(request, env): Promise<Response> {
     try {
       return await handle(request, env);
     } catch (error) {
       if (error instanceof ApiError) return error.respond();
-      // Other messages can quote the request, and with it an idea. D1 names only tables and columns.
-      const reason = error instanceof Error && error.message.startsWith("D1_ERROR") ? error.message : "unexpected error";
-      console.error(`${request.method} ${new URL(request.url).pathname} failed: ${reason}`);
+      console.error(`${request.method} ${new URL(request.url).pathname} failed: ${failure_reason(error)}`);
       return new ApiError(500, "server_error", "Something went wrong on the server.").respond();
     }
   },

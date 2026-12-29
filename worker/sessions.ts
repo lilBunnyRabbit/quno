@@ -8,7 +8,7 @@ const digest = (value: string): Promise<ArrayBuffer> => crypto.subtle.digest("SH
 
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-const hash = async (token: string): Promise<string> => hex(new Uint8Array(await digest(token)));
+export const hash = async (token: string): Promise<string> => hex(new Uint8Array(await digest(token)));
 
 const cookie = (value: string, max_age: number): Record<string, string> => ({
   "set-cookie": `${COOKIE}=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${max_age}`,
