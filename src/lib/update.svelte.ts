@@ -72,7 +72,8 @@ class Update {
     this.hidden = document.hidden;
     this.restarted = take_mark();
 
-    for (const type of ["pointerdown", "wheel", "keydown", "beforeinput", "click"]) {
+    // The phone's Back arrives only as `popstate`.
+    for (const type of ["pointerdown", "wheel", "keydown", "beforeinput", "click", "popstate"]) {
       addEventListener(
         type,
         () => {
