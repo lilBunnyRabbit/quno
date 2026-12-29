@@ -70,7 +70,10 @@
 
   async function mark() {
     if (!asking || just_asked()) return;
-    if (await move(asking.ids, "in_progress", "new")) asking = null;
+    const asked = asking;
+    // Cleared first: a second tap would find nothing left in New and replace the Undo.
+    asking = null;
+    if (!(await move(asked.ids, "in_progress", "new"))) asking = asked;
   }
 
   async function move(ids: readonly string[], state: State, from?: State): Promise<boolean> {
