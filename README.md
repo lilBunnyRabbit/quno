@@ -56,4 +56,4 @@ bun run build && bunx wrangler deploy
 
 The login token is the secret `OWNER_TOKEN`; `bunx wrangler secret put OWNER_TOKEN` replaces it.
 
-The branch `pwa` is the version without a server at https://lilbunnyrabbit.github.io/quno/, deployed on push. The older Go CLI lives on `master`.
+The branch `pwa` is the version without a server at https://lilbunnyrabbit.github.io/quno/, deployed on push. The older Go CLI lives on `cli`.
