@@ -44,8 +44,9 @@
     busy = true;
     const failed = await sync.log_out();
     busy = false;
+    if (sync.login === "out") confirming = false;
     if (failed) toasts.error(failed);
-    else toasts.show("Logged out. Your ideas stay on this device.");
+    else toasts.show("Logged out. Ideas stay on this device.");
   }
 
   async function log_out_everywhere() {
@@ -53,8 +54,9 @@
     busy = true;
     const failed = await sync.log_out_everywhere();
     busy = false;
+    if (sync.login === "out") confirming = false;
     if (failed) toasts.error(failed);
-    else toasts.show("All devices are logged out. Your ideas stay on this device.");
+    else toasts.show("All devices are logged out");
   }
 
   /** The button that was tapped goes away, so the focus moves to the last one of what replaces it. */
