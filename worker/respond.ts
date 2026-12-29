@@ -22,7 +22,7 @@ export class ApiError extends Error {
 /** The session cookie is also sent from the owner's other workers.dev apps, which count as the same site. */
 export function require_own_origin(request: Request, url: URL): void {
   if (request.headers.get("origin") !== url.origin) {
-    throw new ApiError(403, "wrong_origin", "Requests with the Origin header of another website are refused.");
+    throw new ApiError(403, "wrong_origin", "The Origin header is not the address of this app.");
   }
 }
 
