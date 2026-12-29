@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AgentsScreen from "$lib/components/AgentsScreen.svelte";
   import EditScreen from "$lib/components/EditScreen.svelte";
   import ExportScreen from "$lib/components/ExportScreen.svelte";
   import ListScreen from "$lib/components/ListScreen.svelte";
@@ -35,6 +36,8 @@
     <ExportScreen sent={nav.page.sent ?? false} {filter} onfilter={(project) => (chosen = project)} />
   {:else if nav.page.name === "sync"}
     <SyncScreen />
+  {:else if nav.page.name === "agents"}
+    <AgentsScreen />
   {:else}
     {#key nav.page}
       <EditScreen id={nav.page.id} />
