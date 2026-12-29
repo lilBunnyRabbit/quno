@@ -51,3 +51,9 @@ export async function logout(session: string, env: Env): Promise<Response> {
   await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(session).run();
   return respond({ ok: true }, cookie("", 0));
 }
+
+/** Ends the logins of all devices, for a lost phone. Agents have their own tokens and stay connected. */
+export async function logout_everywhere(env: Env): Promise<Response> {
+  await env.DB.prepare("DELETE FROM sessions").run();
+  return respond({ ok: true }, cookie("", 0));
+}

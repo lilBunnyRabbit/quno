@@ -73,7 +73,7 @@ test("protected routes need a session that is still logged in", async () => {
   const logged_out = await log_in();
   expect((await call("POST", "/api/logout", { cookie: logged_out })).status).toBe(200);
 
-  for (const [method, path] of [["GET", "/api/changes"], ["POST", "/api/changes"], ["GET", "/api/hidden"], ["POST", "/api/hidden"], ["POST", "/api/logout"]]) {
+  for (const [method, path] of [["GET", "/api/changes"], ["POST", "/api/changes"], ["GET", "/api/hidden"], ["POST", "/api/hidden"], ["POST", "/api/logout"], ["POST", "/api/logout-everywhere"]]) {
     for (const cookie of [undefined, `__Host-session=${"0".repeat(64)}`, "__Host-session=x", logged_out]) {
       const response = await call(method, path, { cookie, body: method === "POST" ? "{}" : undefined });
       expect(response.status, `${method} ${path} ${cookie}`).toBe(401);
@@ -83,8 +83,17 @@ test("protected routes need a session that is still logged in", async () => {
   expect((await read()).ideas).toEqual([]);
 });
 
+test("a logout everywhere ends every login, and a new login works", async () => {
+  const devices = [await log_in(), await log_in()];
+  const response = await call("POST", "/api/logout-everywhere", { cookie: devices[0] });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+  for (const cookie of [...devices, session]) expect((await call("GET", "/api/changes", { cookie })).status).toBe(401);
+  expect((await call("GET", "/api/changes", { cookie: await log_in() })).status).toBe(200);
+});
+
 test("writes from another origin are refused", async () => {
-  for (const path of ["/api/login", "/api/logout", "/api/changes", "/api/hidden"]) {
+  for (const path of ["/api/login", "/api/logout", "/api/logout-everywhere", "/api/changes", "/api/hidden"]) {
     for (const origin of ["https://crumb.test", "null", ""]) {
       expect((await call("POST", path, { cookie: session, body: "{}", headers: { origin } })).status).toBe(403);
     }

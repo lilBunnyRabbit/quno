@@ -2,7 +2,7 @@ import { list_changes, save_changes } from "./changes";
 import { list_hidden, set_hidden } from "./hidden";
 import { serve_agent } from "./mcp";
 import { ApiError, failure_reason, require_own_origin } from "./respond";
-import { login, logout, require_session } from "./sessions";
+import { login, logout, logout_everywhere, require_session } from "./sessions";
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -19,6 +19,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
       require_own_origin(request, url);
       return logout(session, env);
     }
+    case "POST /api/logout-everywhere":
+      await require_session(request, env);
+      require_own_origin(request, url);
+      return logout_everywhere(env);
     case "POST /api/changes":
       await require_session(request, env);
       require_own_origin(request, url);

@@ -28,6 +28,7 @@
     "wrangler": "^4.177.0"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
     "@modelcontextprotocol/server": "2.6.0",
     "zod": "^4.6.6"
   }
