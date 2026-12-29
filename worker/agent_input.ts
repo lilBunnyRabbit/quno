@@ -1,6 +1,9 @@
 import * as z from "zod";
 import { STATES } from "../src/lib/api";
 
+export const PAGE_SIZE = 20;
+/** Longer texts are cut in lists. */
+export const SHORT_TEXT = 500;
 export const MAX_BODY_BYTES = 64 * 1024;
 const MAX_NOTE = 500;
 const MAX_SEARCH = 200;

@@ -4,8 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { manage_agents } from "../scripts/agents";
 import { MAX_PROJECT, MAX_TEXT, STATES } from "../src/lib/api";
-import { PAGE_SIZE, SHORT_TEXT } from "./agent_ideas";
-import { MAX_BODY_BYTES, ROUTES } from "./agent_input";
+import { MAX_BODY_BYTES, PAGE_SIZE, ROUTES, SHORT_TEXT } from "./agent_input";
 import { add_agent, call, log_in, mcp, ORIGIN, reset, run_sql, server, use_tool } from "./test_server";
 
 const NO_IDEA = { status: 404, data: { error: { code: "not_found", message: "There is no idea with this id." } } };
@@ -24,7 +23,7 @@ const set_hidden = async (project: string, hidden: boolean) =>
 const synced = async (): Promise<Record<string, unknown>[]> =>
   ((await (await call("GET", "/api/changes?since=0", { cookie: session })).json()) as { ideas: Record<string, unknown>[] }).ideas;
 
-const send = (method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}) =>
+const send = (method: string, path: string, body?: string, headers: Record<string, string> = {}) =>
   server.fetch(`${ORIGIN}${path}`, { method, headers: { authorization: `Bearer ${token}`, ...headers }, body });
 
 async function use(method: string, path: string, body?: unknown): Promise<{ status: number; data: any }> {
@@ -162,7 +161,8 @@ test("hidden, deleted and unknown ideas look the same", async () => {
   const none = { new: 0, in_progress: 0, done: 0, dropped: 0 };
   expect((await read("/agent/projects")).data).toEqual({ projects: [{ project: "webos", ideas: { ...none, new: 1 } }], without_project: none });
   expect((await list()).data.ideas).toMatchObject([{ id: "shown" }]);
-  for (const filter of [{ project: "Črta" }, { project: "" }, { search: "secret" }]) expect((await list(filter)).data).toEqual({ ideas: [] });
+  const filters: Record<string, string>[] = [{ project: "Črta" }, { project: "" }, { search: "secret" }];
+  for (const filter of filters) expect((await list(filter)).data).toEqual({ ideas: [] });
 
   const before = await synced();
   for (const id of ["hidden", "loose", "deleted", "unknown", "%E0%A4%A", "'%20OR%201=1", "x".repeat(300)]) {

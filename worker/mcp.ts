@@ -1,7 +1,7 @@
 import { createMcpHandler, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { version } from "../package.json";
-import { get_idea, list_ideas, list_projects, PAGE_SIZE, set_idea_state, SHORT_TEXT } from "./agent_ideas";
-import { GET_IDEA_INPUT, LIST_IDEAS_INPUT, MAX_BODY_BYTES, NO_INPUT, SET_IDEA_STATE_INPUT } from "./agent_input";
+import { get_idea, list_ideas, list_projects, set_idea_state } from "./agent_ideas";
+import { GET_IDEA_INPUT, LIST_IDEAS_INPUT, MAX_BODY_BYTES, NO_INPUT, PAGE_SIZE, SET_IDEA_STATE_INPUT, SHORT_TEXT } from "./agent_input";
 import { require_agent } from "./agents";
 import { OAUTH_SCOPE } from "./oauth";
 import { ApiError, failure_reason, require_own_origin } from "./respond";

@@ -1,11 +1,9 @@
 import { STATES, type Idea, type State } from "../src/lib/api";
 import { name_key } from "../src/lib/project_name";
 import { search_ideas } from "../src/lib/search";
+import { PAGE_SIZE, SHORT_TEXT } from "./agent_input";
 import { ApiError } from "./respond";
 
-export const PAGE_SIZE = 20;
-/** Longer texts are cut in lists. */
-export const SHORT_TEXT = 500;
 /** Ideas read from the database at once. */
 const BATCH_SIZE = 100;
 /** The last time that a Date can hold. The app may send later ones. */
