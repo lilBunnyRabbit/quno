@@ -2,7 +2,7 @@
 
 Write ideas down before they are gone. A phone app (PWA) that saves ideas on the device first, works offline, and syncs with your own server after you log in. Every idea has a state (new, in progress, done or dropped), and you choose which projects agents may read. Agents connect over MCP, read the ideas and set their state.
 
-Live: https://lilbunnyrabbit.github.io/quno/
+Live: https://quno.lilbunnyrabbit.workers.dev
 
 ```sh
 bun install
@@ -45,4 +45,15 @@ cat "<the printed file>" | claude mcp add-json --scope user quno-local -
 
 Run it outside of a Claude Code session. Claude Code keeps its own copy of the token, so you can delete the file afterwards. Check the connection with `/mcp` in a new session. To disconnect after removing the agent: `claude mcp remove --scope user quno-local`. With `--remote` the server is called `quno`.
 
-Pushing the `pwa` branch deploys to GitHub Pages. The older Go CLI lives on `master`.
+## Deploy
+
+From the PC, after `bunx wrangler login`. Migrations go first, because the new code can need them:
+
+```sh
+bunx wrangler d1 migrations apply DB --remote
+bun run build && bunx wrangler deploy
+```
+
+The login token is the secret `OWNER_TOKEN`; `bunx wrangler secret put OWNER_TOKEN` replaces it.
+
+The branch `pwa` is the version without a server at https://lilbunnyrabbit.github.io/quno/, deployed on push. The older Go CLI lives on `master`.
