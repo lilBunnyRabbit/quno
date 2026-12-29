@@ -56,7 +56,7 @@ export class HiddenProjects {
     }
   }
 
-  /** Answers that are still on their way change nothing on the screen any more. */
+  /** Answers that are still on their way change nothing on the screen any more. A logout still counts. */
   close(): void {
     this.closed = true;
   }
@@ -80,8 +80,8 @@ export class HiddenProjects {
       const logged_out = has_status(error, 401);
       // The change may have arrived all the same.
       if (method === "POST" && !logged_out) return await this.request("GET");
+      if (logged_out && number === this.latest) this.sync.login = "out";
       if (is_shown()) {
-        if (logged_out) this.sync.login = "out";
         this.keys = null;
         this.problem = (error as Failure).message;
         this.asking = false;

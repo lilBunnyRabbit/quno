@@ -163,6 +163,12 @@ test("a change still says how it ended after leaving the screen", async () => {
     else requests.at(-1)!.lose();
     expect(await done).toBe(result);
   }
+
+  expect(sync.login).toBe("in");
+  const refused = change();
+  requests.at(-1)!.refuse(401);
+  expect(await refused).toBe(null);
+  expect(sync.login).toBe("out");
 });
 
 test("rows keep their place while the screen is open", async () => {

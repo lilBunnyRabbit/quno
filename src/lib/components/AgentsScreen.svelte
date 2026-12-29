@@ -25,7 +25,10 @@
     const done = await agents.set(project, hide);
     if (done === false) toasts.error(`Couldn't ${hide ? "hide" : "show"} it. Try again.`);
     // The screen itself would have said so.
-    else if (done === null && left) toasts.error("No answer from the server. Check what agents can see.");
+    else if (done === null && left) {
+      const reason = sync.login === "out" ? "You are logged out." : "No answer from the server.";
+      toasts.error(`${reason} Check what agents can see.`);
+    }
   }
 </script>
 
