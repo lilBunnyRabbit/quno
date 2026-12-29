@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import CheckIcon from "phosphor-svelte/lib/CheckIcon";
   import { STATES, type State } from "$lib/api";
   import { nav } from "$lib/nav.svelte";
@@ -37,6 +38,11 @@
     // On a phone the focus stays in the text, or its keyboard would close.
     if (open && !(text && matchMedia("(pointer: coarse)").matches)) (menu.querySelector<HTMLElement>("[aria-checked=true]") ?? rows()[0]).focus();
   }
+
+  // The idea can leave the list under an open menu, and a tap on the menu would then open what is below.
+  onDestroy(() => {
+    if (open) nav.mark_changed();
+  });
 
   const rows = (): HTMLElement[] => [...menu.querySelectorAll("button")];
 

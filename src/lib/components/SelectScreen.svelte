@@ -4,6 +4,7 @@
   import CopyIcon from "phosphor-svelte/lib/CopyIcon";
   import DownloadSimpleIcon from "phosphor-svelte/lib/DownloadSimpleIcon";
   import ShareNetworkIcon from "phosphor-svelte/lib/ShareNetworkIcon";
+  import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { State } from "$lib/api";
   import type { Idea } from "$lib/db";
@@ -40,6 +41,7 @@
   let asked_at = -Infinity;
   let scroller: HTMLElement;
   const selected = new SvelteSet<string>();
+  let list: HTMLElement;
   const from = $derived(ideas_in(ideas.list, view));
   const shown = $derived(filter === null ? from : from.filter((idea) => idea.project === filter));
   const picked = $derived(ideas.list.filter((idea) => selected.has(idea.id)));
@@ -96,6 +98,13 @@
     return moved;
   }
 
+  async function set_picked(state: State) {
+    await move(picked.map(({ id }) => id), state);
+    await tick();
+    // The button is disabled now, because nothing is picked any more, and lost the focus.
+    if (document.activeElement?.matches("body, :disabled")) list.querySelector<HTMLElement>("[role=checkbox]")?.focus({ preventScroll: true });
+  }
+
   async function copy() {
     const done = picked;
     try {
@@ -139,6 +148,7 @@
 
 <div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
   <ul
+    bind:this={list}
     class={["mx-auto grid max-w-2xl gap-3 px-4 pt-3 pb-6 transition-opacity", asking && "opacity-60"]}
     inert={asking !== null}
   >
@@ -175,7 +185,7 @@
         <Button popovertarget={menu} style="anchor-name: --{menu}" aria-haspopup="menu" disabled={!picked.length}>
           Set state<CaretDownIcon class="size-4 shrink-0" weight="bold" />
         </Button>
-        <StateMenu id={menu} onpick={(state) => move(picked.map(({ id }) => id), state)} />
+        <StateMenu id={menu} onpick={set_picked} />
       </div>
     {/if}
     <div class="mt-2 flex gap-2 *:flex-auto">
