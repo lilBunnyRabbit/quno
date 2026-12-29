@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import type { Idea } from "$lib/db";
   import { edits, keep_typed, leave_edit, leave_failed_delete, save_edit, set_state, show_saved, undo_delete } from "$lib/edits";
   import { when } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
@@ -77,6 +78,10 @@
   });
 </script>
 
+{#snippet set_by(idea: Idea)}
+  Set by {idea.state_by === "owner" ? "you" : idea.state_by}
+{/snippet}
+
 <IdeaEditor
   bind:text={() => text, change}
   {projects}
@@ -96,7 +101,7 @@
             <StateLabel state={current.state} onpick={(state) => set_state([id], state)} />
             {#if current.state_by !== null}
               <p class="min-w-0 text-ui wrap-anywhere text-foreground/80 short:max-sm:hidden">
-                Set by {current.state_by === "owner" ? "you" : current.state_by}
+                {@render set_by(current)}
                 {#if current.state_at !== null}<span class="block">{when(current.state_at)}</span>{/if}
               </p>
             {/if}
@@ -107,9 +112,22 @@
     </ScreenHeader>
   {/snippet}
   {#snippet details()}
-    {#if current?.note}
-      <div class="mx-auto max-h-32 w-full max-w-2xl shrink-0 overflow-y-auto px-5 pb-3 text-ui wrap-anywhere text-foreground/80 short:max-h-13">
-        <p class="whitespace-pre-wrap">Agent's note: {current.note}</p>
+    {#if current && (current.note || current.state_by !== null)}
+      <div
+        class={[
+          "mx-auto max-h-32 w-full max-w-2xl shrink-0 overflow-y-auto px-5 pb-3 text-ui wrap-anywhere text-foreground/80 short:max-h-13",
+          !current.note && "hidden short:max-sm:block",
+        ]}
+      >
+        {#if current.state_by !== null}
+          <!-- Only where the header has no room for it. -->
+          <p class="hidden short:max-sm:block">
+            {@render set_by(current)}{current.state_at === null ? "" : ` · ${when(current.state_at)}`}
+          </p>
+        {/if}
+        {#if current.note}
+          <p class="whitespace-pre-wrap">Agent's note: {current.note}</p>
+        {/if}
       </div>
     {/if}
   {/snippet}

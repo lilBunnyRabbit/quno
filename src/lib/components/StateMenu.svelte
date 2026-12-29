@@ -17,22 +17,25 @@
   let menu: HTMLElement;
   let open = $state(false);
 
-  /** On an open idea the focus stays in the text, so the phone's keyboard stays too. */
-  const is_typing = (): boolean => document.activeElement instanceof HTMLTextAreaElement;
+  /** The text of an open idea, when it had the focus. */
+  let text: HTMLTextAreaElement | undefined;
 
   function before_toggle({ newState }: ToggleEvent) {
     if (newState === "open") {
       open = true;
+      text = document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : undefined;
       return;
     }
     // The tap that closes the menu, or a second one, must not press what is under it.
     nav.mark_changed();
-    if (!is_typing()) document.querySelector<HTMLElement>(`[popovertarget="${id}"]`)?.focus({ preventScroll: true });
+    const back = text ?? document.querySelector<HTMLElement>(`[popovertarget="${id}"]`);
+    back?.focus({ preventScroll: true });
   }
 
   function toggled({ newState }: ToggleEvent) {
     open = newState === "open";
-    if (open && !is_typing()) (menu.querySelector<HTMLElement>("[aria-checked=true]") ?? rows()[0]).focus();
+    // On a phone the focus stays in the text, or its keyboard would close.
+    if (open && !(text && matchMedia("(pointer: coarse)").matches)) (menu.querySelector<HTMLElement>("[aria-checked=true]") ?? rows()[0]).focus();
   }
 
   const rows = (): HTMLElement[] => [...menu.querySelectorAll("button")];
