@@ -34,6 +34,16 @@ const read = async (since = 0): Promise<{ ideas: Record<string, unknown>[]; seq:
   return (await response.json()) as Awaited<ReturnType<typeof read>>;
 };
 
+const hide = (body: unknown) => call("POST", "/api/hidden", { cookie: session, body });
+
+const set_hidden = async (project: string, hidden: boolean): Promise<unknown> => {
+  const response = await hide({ project, hidden });
+  expect(response.status).toBe(200);
+  return response.json();
+};
+
+const read_hidden = async (): Promise<unknown> => (await call("GET", "/api/hidden", { cookie: session })).json();
+
 beforeEach(async () => {
   await reset();
   session = await log_in();
@@ -82,7 +92,7 @@ test("protected routes need a session that is still logged in", async () => {
   const logged_out = await log_in();
   expect((await call("POST", "/api/logout", { cookie: logged_out })).status).toBe(200);
 
-  for (const [method, path] of [["GET", "/api/changes"], ["POST", "/api/changes"], ["POST", "/api/logout"]]) {
+  for (const [method, path] of [["GET", "/api/changes"], ["POST", "/api/changes"], ["GET", "/api/hidden"], ["POST", "/api/hidden"], ["POST", "/api/logout"]]) {
     for (const cookie of [undefined, `__Host-session=${"0".repeat(64)}`, "__Host-session=x", logged_out]) {
       const response = await call(method, path, { cookie, body: method === "POST" ? "{}" : undefined });
       expect(response.status, `${method} ${path} ${cookie}`).toBe(401);
@@ -93,7 +103,7 @@ test("protected routes need a session that is still logged in", async () => {
 });
 
 test("writes from another origin are refused", async () => {
-  for (const path of ["/api/login", "/api/logout", "/api/changes"]) {
+  for (const path of ["/api/login", "/api/logout", "/api/changes", "/api/hidden"]) {
     for (const origin of ["https://crumb.test", "null", ""]) {
       expect((await call("POST", path, { cookie: session, body: "{}", headers: { origin } })).status).toBe(403);
     }
@@ -230,4 +240,51 @@ test("requests that are not a list of changes are refused", async () => {
     expect((await call("POST", "/api/changes", { cookie: session, body })).status).toBe(422);
   }
   expect((await call("GET", "/api/changes?since=x", { cookie: session })).status).toBe(400);
+});
+
+test("a hidden project is one project in any spelling, and repeating a call is harmless", async () => {
+  expect(await read_hidden()).toEqual({ hidden: [] });
+  await save({ id: "a", text: "one", project: "Črta" });
+  for (const name of ["ČRTA", " črta ", "Črta"]) expect(await set_hidden(name, true)).toEqual({ hidden: ["Črta"] });
+  expect(await set_hidden("webos", false)).toEqual({ hidden: ["Črta"] });
+  expect(await read_hidden()).toEqual({ hidden: ["Črta"] });
+  for (const name of ["črta", "črta"]) expect(await set_hidden(name, false)).toEqual({ hidden: [] });
+  expect(await read_hidden()).toEqual({ hidden: [] });
+});
+
+test("the ideas without a project can be hidden", async () => {
+  await set_hidden("webos", true);
+  expect(await set_hidden(" ", true)).toEqual({ hidden: ["", "webos"] });
+  expect(await set_hidden("", false)).toEqual({ hidden: ["webos"] });
+});
+
+test("a project stays hidden when its last idea leaves", async () => {
+  await save({ id: "a", text: "one", project: "webos" });
+  await set_hidden("webos", true);
+  await save({ id: "a", project: "" });
+  expect(await read_hidden()).toEqual({ hidden: ["webos"] });
+  await save({ id: "b", text: "two", project: "webos" });
+  expect(await read_hidden()).toEqual({ hidden: ["webos"] });
+});
+
+test("an invalid request hides nothing and is not quoted", async () => {
+  const secret = "my secret project";
+  expect((await hide(`{${secret}`)).status).toBe(400);
+  const bad_bodies = [
+    [],
+    {},
+    { project: secret },
+    { hidden: true },
+    { project: null, hidden: true },
+    { project: secret, hidden: 1 },
+    { project: secret.repeat(5), hidden: true },
+    { project: secret, hidden: true, [secret]: 1 },
+  ];
+  for (const body of bad_bodies) {
+    const response = await hide(body);
+    expect(response.status).toBe(422);
+    expect(await response.text()).not.toContain(secret);
+  }
+  expect(await read_hidden()).toEqual({ hidden: [] });
+  expect((await hide({ project: ` ${"x".repeat(80)} `, hidden: true })).status).toBe(200);
 });

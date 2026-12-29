@@ -1,6 +1,6 @@
 # quno
 
-Write ideas down before they are gone. A phone app (PWA) that saves ideas on the device first, works offline, and syncs with your own server after you log in.
+Write ideas down before they are gone. A phone app (PWA) that saves ideas on the device first, works offline, and syncs with your own server after you log in. Every idea has a state (new, in progress, done or dropped), and you choose which projects agents will be allowed to read.
 
 Live: https://lilbunnyrabbit.github.io/quno/
 

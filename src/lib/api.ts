@@ -50,3 +50,14 @@ export interface ChangesPage {
   seq: number;
   more: boolean;
 }
+
+export interface HiddenChange {
+  /** Empty for the ideas without a project. */
+  project: string;
+  hidden: boolean;
+}
+
+export interface HiddenAnswer {
+  /** Names of the projects that agents cannot see, with an empty one for the ideas without a project. */
+  hidden: string[];
+}

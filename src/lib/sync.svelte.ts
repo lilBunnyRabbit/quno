@@ -11,7 +11,7 @@ const NO_CONNECTION = "Can't reach the server.";
 const SERVER_PROBLEM = "The server has a problem.";
 
 /** The message is shown to the owner. */
-class Failure extends Error {
+export class Failure extends Error {
   constructor(
     message: string,
     readonly status?: number,
@@ -21,7 +21,7 @@ class Failure extends Error {
   }
 }
 
-async function call<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
+export async function call<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
   let response: Response;
   let answer: unknown;
   try {
@@ -43,7 +43,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: object): Pro
   throw new Failure(error?.message ?? SERVER_PROBLEM, error && response.status);
 }
 
-const has_status = (error: unknown, ...statuses: number[]): error is Failure =>
+export const has_status = (error: unknown, ...statuses: number[]): error is Failure =>
   error instanceof Failure && error.status !== undefined && statuses.includes(error.status);
 
 function next_batch(waiting: readonly Waiting[], limit: number): Waiting[] {

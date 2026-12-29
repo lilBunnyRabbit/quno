@@ -111,6 +111,7 @@
         </section>
       {/if}
       {#if sync.login === "in"}
+        <Button onclick={() => nav.open({ name: "agents" })}>What agents can see</Button>
         <div class="grid gap-2">
           <Button disabled={busy} onclick={log_out}>Log out</Button>
           <p class="px-1 text-center text-ui text-foreground/80">Your ideas stay on this device.</p>

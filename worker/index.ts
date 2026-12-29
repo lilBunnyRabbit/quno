@@ -1,4 +1,5 @@
 import { list_changes, save_changes } from "./changes";
+import { list_hidden, set_hidden } from "./hidden";
 import { ApiError } from "./respond";
 import { login, logout, require_session } from "./sessions";
 
@@ -22,6 +23,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
     case "GET /api/changes":
       await require_session(request, env);
       return list_changes(url, env);
+    case "GET /api/hidden":
+      await require_session(request, env);
+      return list_hidden(env);
+    case "POST /api/hidden":
+      await require_session(request, env);
+      require_own_origin(request, url);
+      return set_hidden(request, env);
     default:
       throw new ApiError(404, "not_found", "There is nothing at this address.");
   }
