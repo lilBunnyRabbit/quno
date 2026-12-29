@@ -1,23 +1,27 @@
 <script lang="ts">
-  import { count_ideas } from "$lib/format";
+  import { STATES } from "$lib/api";
   import { ideas } from "$lib/ideas.svelte";
+  import { ideas_in, VIEW_NAMES, type View } from "$lib/states";
 
   interface Props {
-    sent: boolean;
+    view: View;
     filter: string | null;
   }
 
-  const { sent, filter }: Props = $props();
+  const { view, filter }: Props = $props();
 
   const place = $derived(filter === null ? "" : filter ? ` in ${filter}` : " without a project");
-  const elsewhere = $derived(ideas.in_view(!sent).filter((idea) => filter === null || idea.project === filter).length);
+  const elsewhere = $derived(
+    STATES.flatMap((state) => {
+      const count = ideas_in(ideas.list, state, filter).length;
+      return count ? `${VIEW_NAMES[state]} (${count})` : [];
+    }),
+  );
 </script>
 
-<!-- Says where the ideas went, so an empty view never looks like lost ideas. -->
+<!-- Says where the ideas are, so an empty view never looks like lost ideas. -->
 {#if !ideas.list.length}
   No ideas yet. The ones you save show up here.
-{:else if sent}
-  No sent ideas{place}. Export ideas and mark them as sent to move them here.
 {:else}
-  No new ideas{place}. {elsewhere === 1 ? "1 idea is" : `${count_ideas(elsewhere)} are`} under Sent.
+  No ideas under {VIEW_NAMES[view]}{place}. Look under {elsewhere.join(", ")}.
 {/if}

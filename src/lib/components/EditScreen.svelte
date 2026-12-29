@@ -1,23 +1,23 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { is_sent } from "$lib/db";
-  import { edits, keep_typed, leave_edit, leave_failed_delete, move_to_new, save_edit, show_saved, undo_delete } from "$lib/edits";
+  import { STATES } from "$lib/api";
+  import { edits, keep_typed, leave_edit, leave_failed_delete, save_edit, set_state, show_saved, undo_delete } from "$lib/edits";
+  import { when } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Button from "./Button.svelte";
   import IdeaEditor from "./IdeaEditor.svelte";
   import ScreenHeader from "./ScreenHeader.svelte";
+  import StateButton from "./StateButton.svelte";
 
   const props: { id: string } = $props();
 
   // Read once: saving goes on after this screen is gone, when the prop no longer has a value.
   const id = untrack(() => props.id);
   const idea = ideas.find(id);
-  const sent = $derived.by(() => {
-    const now = ideas.find(id);
-    return now !== undefined && is_sent(now);
-  });
+  /** With the state as it is now. The text and the project on screen stay those of `idea`. */
+  const current = $derived(ideas.find(id) ?? idea);
   const project = idea?.project ?? "";
   const names = ideas.projects.map((project) => project.name);
   const projects = !project || names.slice(0, 5).includes(project) ? names : [project, ...names];
@@ -88,11 +88,25 @@
   onsave={save}
 >
   {#snippet header()}
-    <ScreenHeader title={sent ? "Sent idea" : "Edit idea"}>
-      {#if sent}
-        <Button variant="quiet" onmousedown={(event) => event.preventDefault()} onclick={() => move_to_new(id)}>Move to New</Button>
+    <ScreenHeader title="Edit idea">
+      {#if current}
+        <StateButton title="State" choices={STATES} selected={current.state} onpick={(state) => set_state([id], state)} />
       {/if}
       <Button variant="danger" onclick={remove}>Delete</Button>
     </ScreenHeader>
+  {/snippet}
+  {#snippet details()}
+    {#if current && (current.state_by !== null || current.note)}
+      <div class="mx-auto max-h-32 w-full max-w-2xl shrink-0 overflow-y-auto px-5 pb-3 text-ui wrap-anywhere text-foreground/80 short:max-h-13">
+        {#if current.state_by !== null}
+          <p>
+            Set by {current.state_by === "owner" ? "you" : current.state_by}{current.state_at === null ? "" : ` · ${when(current.state_at)}`}
+          </p>
+        {/if}
+        {#if current.note}
+          <p class="mt-1 whitespace-pre-wrap">Agent's note: {current.note}</p>
+        {/if}
+      </div>
+    {/if}
   {/snippet}
 </IdeaEditor>

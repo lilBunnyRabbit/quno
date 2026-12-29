@@ -4,11 +4,13 @@
   import DownloadSimpleIcon from "phosphor-svelte/lib/DownloadSimpleIcon";
   import ShareNetworkIcon from "phosphor-svelte/lib/ShareNetworkIcon";
   import { SvelteSet } from "svelte/reactivity";
+  import { STATES, type State } from "$lib/api";
   import type { Idea } from "$lib/db";
-  import { show_undone } from "$lib/edits";
+  import { set_state, still_new } from "$lib/edits";
   import { count_ideas, iso_day } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { to_markdown } from "$lib/markdown";
+  import { ideas_in, VIEW_NAMES, type View } from "$lib/states";
   import { sync } from "$lib/sync.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Button from "./Button.svelte";
@@ -16,23 +18,24 @@
   import NoIdeas from "./NoIdeas.svelte";
   import ProjectFilter from "./ProjectFilter.svelte";
   import ScreenHeader from "./ScreenHeader.svelte";
+  import StateButton from "./StateButton.svelte";
   import Toast from "./Toast.svelte";
 
   interface Props {
-    sent: boolean;
+    view: View;
     filter: string | null;
     onfilter: (project: string | null) => void;
   }
 
-  const { sent, filter, onfilter }: Props = $props();
+  const { view, filter, onfilter }: Props = $props();
 
   const can_share = "share" in navigator;
   const DOUBLE_TAP_MS = 400;
-  /** The exported ideas, until the owner says whether the agents got them. */
-  let asking = $state.raw<{ ids: string[]; text: string } | null>(null);
+  /** The exported ideas, until the owner says whether the agents got them. `fresh` counts the ones still New. */
+  let asking = $state.raw<{ ids: string[]; text: string; fresh: number } | null>(null);
   let asked_at = -Infinity;
   const selected = new SvelteSet<string>();
-  const from = $derived(ideas.in_view(sent));
+  const from = $derived(ideas_in(ideas.list, view));
   const shown = $derived(filter === null ? from : from.filter((idea) => idea.project === filter));
   const picked = $derived(from.filter((idea) => selected.has(idea.id)));
   const picked_shown = $derived(shown.filter((idea) => selected.has(idea.id)).length);
@@ -52,44 +55,28 @@
 
   function exported(done: readonly Idea[], how: string) {
     const text = `${count_ideas(done.length)} ${how}`;
-    if (sent) {
+    const fresh = still_new(done).length;
+    if (!fresh) {
       toasts.show(text);
       return;
     }
     toasts.hide();
-    asking = { ids: done.map(({ id }) => id), text };
+    asking = { ids: done.map(({ id }) => id), text, fresh };
     asked_at = performance.now();
   }
 
   /** The second half of a double tap on an export button must not answer the question that took its place. */
   const just_asked = (): boolean => performance.now() - asked_at < DOUBLE_TAP_MS;
 
-  async function mark_sent() {
+  async function mark() {
     if (!asking || just_asked()) return;
-    const { ids } = asking;
-    let marked: string[];
-    try {
-      marked = (await ideas.set_state(ids, "in_progress", "new")).map(({ id }) => id);
-    } catch {
-      toasts.error("Couldn't mark them as sent. Try again.");
-      return;
-    }
-    asking = null;
-    for (const id of ids) selected.delete(id);
-    if (!marked.length) {
-      toasts.show("Not marked, no longer new");
-      return;
-    }
-    toasts.show(`${count_ideas(marked.length)} marked as sent`, { label: "Undo", run: () => undo_mark(marked) });
+    if (await move(asking.ids, "in_progress", "new")) asking = null;
   }
 
-  async function undo_mark(marked: string[]) {
-    try {
-      const undone = await ideas.set_state(marked, "new", "in_progress");
-      show_undone({ undone: undone.length, total: marked.length });
-    } catch {
-      toasts.error("Couldn't undo. They are still under Sent.");
-    }
+  async function move(ids: readonly string[], state: State, from?: State): Promise<boolean> {
+    const moved = await set_state(ids, state, from);
+    if (moved) for (const id of ids) selected.delete(id);
+    return moved;
   }
 
   async function copy() {
@@ -126,7 +113,9 @@
   }
 </script>
 
-<ScreenHeader title={sent ? "Export sent ideas" : "Export new ideas"} />
+<ScreenHeader title="Select ideas">
+  <span class="pr-3 text-ui text-foreground/80">{VIEW_NAMES[view]}</span>
+</ScreenHeader>
 <ProjectFilter {filter} {from} {onfilter} />
 
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -135,9 +124,9 @@
     inert={asking !== null}
   >
     {#each shown as idea (idea.id)}
-      <IdeaCard {idea} checked={selected.has(idea.id)} onclick={() => toggle(idea.id)} />
+      <IdeaCard {idea} show_state={view === "all"} checked={selected.has(idea.id)} onclick={() => toggle(idea.id)} />
     {:else}
-      <li class="px-1 text-pretty text-foreground/80"><NoIdeas {sent} {filter} /></li>
+      <li class="px-1 text-pretty text-foreground/80"><NoIdeas {view} {filter} /></li>
     {/each}
   </ul>
 </div>
@@ -150,9 +139,9 @@
     <div class="flex min-h-11 items-center justify-between gap-2">
       <p class="font-semibold" aria-live="polite">
         {#if asking}
-          {asking.text}. Mark as sent?
+          {asking.text}. Mark as in progress?
         {:else}
-          {picked.length ? `${count_ideas(picked.length)} selected` : "Pick ideas to export"}
+          {picked.length ? `${count_ideas(picked.length)} selected` : "Pick ideas"}
           {#if picked.length > picked_shown}
             <span class="block text-ui font-normal text-foreground/80">{picked.length - picked_shown} not shown</span>
           {/if}
@@ -162,10 +151,15 @@
         <Button variant="quiet" class="-mr-3" onclick={toggle_shown}>{all_shown ? "Select none" : "Select all"}</Button>
       {/if}
     </div>
-    <div class="mt-1 flex gap-2 *:flex-auto">
+    {#if !asking}
+      <div class="mt-1 grid">
+        <StateButton title="Set state" choices={STATES} disabled={!picked.length} onpick={(state) => move(picked.map(({ id }) => id), state)} />
+      </div>
+    {/if}
+    <div class="mt-2 flex gap-2 *:flex-auto">
       {#if asking}
-        <Button variant="primary" class="px-2!" onclick={mark_sent}>
-          <CheckIcon class="size-5" weight="bold" />Mark as sent
+        <Button variant="primary" class="px-2!" onclick={mark}>
+          <CheckIcon class="size-5" weight="bold" />Mark as in progress
         </Button>
         <Button
           class="px-2!"
@@ -190,8 +184,8 @@
     {#if asking || sync.only_here.length}
       <p class="mt-3 text-ui text-balance text-foreground/80">
         {asking
-          ? "Sent ideas move to the Sent list. Keep them in New if this was only a backup."
-          : `${count_ideas(sync.only_here.length)} ${sync.only_here.length === 1 ? "is" : "are"} saved only on this device. Export now and then to keep a copy.`}
+          ? `${asking.fresh === 1 ? "1 new idea moves" : `${asking.fresh} new ideas move`} to In progress. Keep in New if this was only a backup.`
+          : `${count_ideas(sync.only_here.length)} ${sync.only_here.length === 1 ? "is" : "are"} saved only on this device. Copy or download now and then as a backup.`}
       </p>
     {/if}
   </div>

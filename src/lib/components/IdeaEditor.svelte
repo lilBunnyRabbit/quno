@@ -8,6 +8,8 @@
   interface Props {
     text: string;
     header: Snippet;
+    /** Below the text, so it never moves the text when it appears. */
+    details?: Snippet;
     /** Project buttons, at most `PROJECT_BUTTONS` are shown. */
     projects: readonly string[];
     /** The project the idea is in now. */
@@ -22,6 +24,7 @@
   let {
     text = $bindable(),
     header,
+    details,
     projects,
     current = "",
     hint,
@@ -81,6 +84,7 @@
     aria-label="Idea"
     placeholder="What's the idea?"
   ></textarea>
+  {@render details?.()}
 
   <Toast />
   <!-- Buttons here must not take focus from the text: that would close the phone's keyboard on every save. -->

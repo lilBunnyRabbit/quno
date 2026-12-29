@@ -17,7 +17,7 @@ test("ignores case and accents both ways", () => {
   expect(found("C\u030Cista")).toEqual(["0"]);
 });
 
-test("finds part of a word and words apart, in new and sent ideas", () => {
+test("finds part of a word and words apart, in ideas of every state", () => {
   expect(found("st")).toEqual(["0", "1"]);
   expect(found(" rain  ghost ")).toEqual(["1"]);
   expect(found("cesta za")).toEqual(["0"]);

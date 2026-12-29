@@ -2,8 +2,6 @@ import type { Change, Fields, Idea, ServerIdea } from "./api";
 
 export type { Idea } from "./api";
 
-export const is_sent = (idea: Idea): boolean => idea.state !== "new";
-
 /** A change that the server has not confirmed yet. */
 export interface Waiting {
   /** Grows with every change, so the keys give the order to send in. */

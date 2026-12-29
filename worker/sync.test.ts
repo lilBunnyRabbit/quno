@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import type { Fields, Idea } from "../src/lib/api";
 import { change_ideas, read_waiting } from "../src/lib/db";
-import { edits, keep_typed, leave_edit, move_to_new, save_left_edits, undo_delete } from "../src/lib/edits";
+import { edits, keep_typed, leave_edit, save_left_edits, set_state, undo_delete } from "../src/lib/edits";
 import { IdeaStore, ideas } from "../src/lib/ideas.svelte";
 import { Sync } from "../src/lib/sync.svelte";
 import { toasts } from "../src/lib/toast.svelte";
@@ -515,16 +515,52 @@ test("Undo of an edit does not bring back an idea that was deleted elsewhere sin
   expect(toasts.current?.text).toBe(NOT_UNDONE);
 });
 
-test("Undo of a move to New leaves a newer state alone and says so", async () => {
-  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
-  await one.ideas.set_state([idea.id], "in_progress");
-  await move_to_new(idea.id);
+test("Undo of a mixed selection leaves the idea alone that changed again since, and says so", async () => {
+  const { one, idea, elsewhere } = await two_with("first", "webos");
+  const second = await one.ideas.add("second", "");
+  const third = await one.ideas.add("third", "");
+  await one.ideas.set_state([second.id], "dropped");
+  await set_state([idea.id, second.id, third.id], "in_progress");
   const undo = toasts.current!.action!;
   await one.sync.run();
   await elsewhere((store) => store.set_state([idea.id], "done"));
+  // The same state again, but it is the agent's now.
+  await agent_sets(third.id, "in_progress", "started");
+  await one.sync.run();
   await undo.run();
-  await everywhere({ state: "done" });
-  expect(toasts.current?.text).toBe(NOT_UNDONE);
+  await one.sync.run();
+  const by_text = new Map((await rows()).map((row) => [row.text, row.state]));
+  expect(by_text).toEqual(new Map([["first", "done"], ["second", "dropped"], ["third", "in_progress"]]));
+  expect(new Map(one.ideas.list.map(({ text, state }) => [text, state]))).toEqual(by_text);
+  expect(toasts.current?.text).toBe("Undone, but newer changes are kept");
+});
+
+test("a state set offline on several ideas reaches a second device", async () => {
+  const { one, idea } = await two_with("first", "webos");
+  const second = await one.ideas.add("second", "");
+  await one.sync.run();
+  one.mode = "offline";
+  await set_state([idea.id, second.id], "dropped");
+  await one.sync.run();
+  expect(one.sync.waiting).toBe(2);
+  expect(await rows()).toMatchObject([{ state: "new" }, { state: "new" }]);
+  await one.reopen();
+  one.mode = "online";
+  await one.sync.run();
+  const two = await logged_in();
+  expect(two.ideas.list).toMatchObject([
+    { text: "second", state: "dropped", state_by: "owner" },
+    { text: "first", state: "dropped", state_by: "owner" },
+  ]);
+});
+
+test("the owner's state wins over a newer one on the server, and the agent's note stays", async () => {
+  const { one, idea, everywhere } = await two_with("first", "webos");
+  one.mode = "offline";
+  await set_state([idea.id], "dropped");
+  await agent_sets(idea.id, "done", "shipped");
+  one.mode = "online";
+  await everywhere({ state: "dropped", state_by: "owner", note: "shipped" });
 });
 
 test("Undo of a new idea leaves it when another device changed it", async () => {

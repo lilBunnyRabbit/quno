@@ -1,9 +1,12 @@
+import type { State } from "./api";
 import type { Idea } from "./db";
 import { draft } from "./draft.svelte";
+import { count_ideas } from "./format";
 import { ideas, TooLong, type Edit, type Undone } from "./ideas.svelte";
 import { nav } from "./nav.svelte";
 import { toasts, type ToastAction } from "./toast.svelte";
 import { add_shared } from "./shared";
+import { ideas_in, VIEW_NAMES } from "./states";
 import { read_unsaved, write_unsaved } from "./unsaved";
 
 /** Changed texts that are not in the database yet, by idea, so a second edit never replaces a first that failed to save. */
@@ -178,28 +181,37 @@ export async function save_left_edits(): Promise<void> {
   else if (saved.length) show_saved(...saved);
 }
 
-export async function move_to_new(id: string): Promise<void> {
-  let before: Idea | undefined;
+/** Of the exported ideas, those that are in New by now. Only these can be marked as in progress. */
+export function still_new(exported: readonly Idea[]): Idea[] {
+  const ids = new Set(exported.map(({ id }) => id));
+  return ideas_in(ideas.list, "new").filter(({ id }) => ids.has(id));
+}
+
+/** Sets the state of the ideas, with `from` only of those still in that state. Returns false when it failed. */
+export async function set_state(ids: readonly string[], state: State, from?: State): Promise<boolean> {
+  let before: Idea[];
   try {
-    [before] = await ideas.set_state([id], "new");
+    before = await ideas.set_state(ids, state, from);
   } catch {
-    toasts.error("Couldn't move the idea to New");
-    return;
+    toasts.error("Couldn't change the state. Try again.");
+    return false;
   }
-  // Another window or device was first.
-  if (!before) return;
-  const { state } = before;
-  toasts.show("Moved to New", {
+  if (!before.length) {
+    toasts.show("Nothing changed");
+    return true;
+  }
+  const name = VIEW_NAMES[state];
+  toasts.show(`${count_ideas(before.length)} moved to ${name}`, {
     label: "Undo",
     run: async () => {
       try {
-        const undone = await ideas.set_state([id], state, "new");
-        show_undone({ undone: undone.length, total: 1 });
+        show_undone(await ideas.undo_state(before, state));
       } catch {
-        toasts.error("Couldn't undo. The idea is still in New.");
+        toasts.error(`Couldn't undo. Still in ${name}.`);
       }
     },
   });
+  return true;
 }
 
 /** Opens an idea with its unsaved text. */

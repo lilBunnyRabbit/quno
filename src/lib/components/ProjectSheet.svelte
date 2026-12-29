@@ -2,6 +2,7 @@
   export interface SheetOption {
     label: string;
     value: string | null;
+    note?: string;
   }
 </script>
 
@@ -18,7 +19,8 @@
 
   interface Props {
     title: string;
-    projects: readonly Project[];
+    /** Without it the sheet has only the options, and no search. */
+    projects?: readonly Project[];
     /** Choices that are not projects, shown above the list until a search starts. */
     options?: readonly SheetOption[];
     selected?: string | null;
@@ -31,9 +33,10 @@
   const { title, projects: current, options = [], selected, creatable = false, onpick, onclose }: Props = $props();
 
   // Read once: ideas that arrive from the server must not move a row under the finger.
-  const projects = untrack(() => current);
+  const projects = untrack(() => current ?? []);
 
   let dialog: HTMLDialogElement;
+  let restore_caret: (() => void) | undefined;
   let query = $state("");
   const name = $derived(clean_name(query));
   const found = $derived(search_projects(projects, name));
@@ -43,6 +46,16 @@
 
   function open(element: HTMLDialogElement) {
     dialog = element;
+    const field = document.activeElement;
+    if (field instanceof HTMLTextAreaElement) {
+      // A closed dialog gives the focus back, but Chrome then puts the caret at the start of the text.
+      const { selectionStart, selectionEnd, scrollTop } = field;
+      restore_caret = () => {
+        if (document.activeElement !== field) return;
+        field.setSelectionRange(selectionStart, selectionEnd);
+        field.scrollTop = scrollTop;
+      };
+    }
     element.showModal();
   }
 
@@ -77,8 +90,14 @@
 <dialog
   {@attach open}
   aria-labelledby="sheet-title"
-  class="mx-auto mt-auto mb-0 h-[min(85dvh,38rem)] max-h-none w-full max-w-2xl animate-sheet-in flex-col overflow-hidden rounded-t-2xl bg-background-lighter text-foreground backdrop:bg-background-darkest/60 open:flex"
-  {onclose}
+  class={[
+    "mx-auto mt-auto mb-0 w-full max-w-2xl animate-sheet-in flex-col overflow-hidden rounded-t-2xl bg-background-lighter text-foreground backdrop:bg-background-darkest/60 open:flex",
+    current ? "h-[min(85dvh,38rem)] max-h-none" : "max-h-[85dvh]",
+  ]}
+  onclose={() => {
+    restore_caret?.();
+    onclose();
+  }}
   onclick={(event) => {
     if (event.target === dialog) dialog.close();
   }}
@@ -90,26 +109,28 @@
     </Button>
   </div>
 
-  <form class="relative px-4 pt-1 pb-3" onsubmit={submit}>
-    <MagnifyingGlassIcon class="pointer-events-none absolute top-4.5 left-7.5 size-5 text-foreground/65" weight="bold" />
-    <!-- svelte-ignore a11y_autofocus -->
-    <input
-      bind:value={query}
-      autofocus={creatable}
-      class="h-12 w-full rounded-lg bg-background-darker pr-3.5 pl-11 caret-primary ring-1 ring-foreground/36 outline-none ring-inset focus:ring-2 focus:ring-cottontail"
-      type="text"
-      enterkeyhint="done"
-      autocomplete="off"
-      aria-label={creatable ? "Find or add a project" : "Find a project"}
-      placeholder={creatable ? "Find or add a project" : "Find a project"}
-    />
-  </form>
+  {#if current}
+    <form class="relative px-4 pt-1 pb-3" onsubmit={submit}>
+      <MagnifyingGlassIcon class="pointer-events-none absolute top-4.5 left-7.5 size-5 text-foreground/65" weight="bold" />
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        bind:value={query}
+        autofocus={creatable}
+        class="h-12 w-full rounded-lg bg-background-darker pr-3.5 pl-11 caret-primary ring-1 ring-foreground/36 outline-none ring-inset focus:ring-2 focus:ring-cottontail"
+        type="text"
+        enterkeyhint="done"
+        autocomplete="off"
+        aria-label={creatable ? "Find or add a project" : "Find a project"}
+        placeholder={creatable ? "Find or add a project" : "Find a project"}
+      />
+    </form>
+  {/if}
 
   <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-foreground/8">
     <ul class="pb-[env(safe-area-inset-bottom)]">
       {#if !name}
         {#each options as option (option.value)}
-          {@render row(option.label, option.value)}
+          {@render row(option.label, option.value, option.note)}
         {/each}
       {/if}
       {#each found as project (project.name)}

@@ -1,9 +1,9 @@
 <script lang="ts">
   import AgentsScreen from "$lib/components/AgentsScreen.svelte";
   import EditScreen from "$lib/components/EditScreen.svelte";
-  import ExportScreen from "$lib/components/ExportScreen.svelte";
   import ListScreen from "$lib/components/ListScreen.svelte";
   import SearchScreen from "$lib/components/SearchScreen.svelte";
+  import SelectScreen from "$lib/components/SelectScreen.svelte";
   import SyncScreen from "$lib/components/SyncScreen.svelte";
   import WriteScreen from "$lib/components/WriteScreen.svelte";
   import { ideas } from "$lib/ideas.svelte";
@@ -29,11 +29,11 @@
   {#if nav.page.name === "write"}
     <WriteScreen />
   {:else if nav.page.name === "list"}
-    <ListScreen sent={nav.page.sent ?? false} {filter} onfilter={(project) => (chosen = project)} />
+    <ListScreen view={nav.page.view ?? "new"} {filter} onfilter={(project) => (chosen = project)} />
   {:else if nav.page.name === "search"}
     <SearchScreen {filter} onfilter={(project) => (chosen = project)} />
-  {:else if nav.page.name === "export"}
-    <ExportScreen sent={nav.page.sent ?? false} {filter} onfilter={(project) => (chosen = project)} />
+  {:else if nav.page.name === "select"}
+    <SelectScreen view={nav.page.view} {filter} onfilter={(project) => (chosen = project)} />
   {:else if nav.page.name === "sync"}
     <SyncScreen />
   {:else if nav.page.name === "agents"}

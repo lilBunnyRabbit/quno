@@ -6,6 +6,7 @@
   import { count_new } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
+  import { ideas_in } from "$lib/states";
   import { sync } from "$lib/sync.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Button from "./Button.svelte";
@@ -54,7 +55,7 @@
         <p class="pr-3 text-ui text-error">Can't read your saved ideas</p>
       {:else if ideas.list.length}
         <Button variant="quiet" onclick={() => nav.open({ name: "list" })}>
-          {count_new(ideas.in_view(false).length)}
+          {count_new(ideas_in(ideas.list, "new").length)}
           <CaretRightIcon class="size-5" weight="bold" />
         </Button>
       {:else if !sync.waiting && (sync.login === "in" || (sync.login === "unknown" && sync.problem))}

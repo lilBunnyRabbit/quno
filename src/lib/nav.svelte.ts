@@ -1,16 +1,18 @@
-/** `sent` picks the view: sent ideas, or the new ones without it, as in history entries written by 0.1.0. */
+import type { View } from "./states";
+
+/** The list starts with the new ideas. */
 export type Page =
   | { name: "write" }
-  | { name: "list"; sent?: boolean }
+  | { name: "list"; view?: View }
   | { name: "search" }
-  | { name: "export"; sent?: boolean }
+  | { name: "select"; view: View }
   | { name: "sync" }
   | { name: "agents" }
   | { name: "edit"; id: string };
 
 const DOUBLE_TAP_MS = 400;
 
-/** Pages stack as write, list, then search, export, sync, agents or edit, on real history entries so the phone's Back walks them. */
+/** Pages stack as write, list, then search, select, sync, agents or edit, on real history entries so the phone's Back walks them. */
 class Nav {
   page = $state.raw<Page>({ name: "write" });
   private changed_at = -Infinity;
@@ -36,9 +38,13 @@ class Nav {
     this.page = page;
   }
 
-  /** The page changed under the finger: a second tap now would press whatever took the button's place. */
+  /** The screen changed under the finger: a second tap now would press whatever took the button's place. */
   just_changed(): boolean {
     return performance.now() - this.changed_at < DOUBLE_TAP_MS;
+  }
+
+  mark_changed(): void {
+    this.changed_at = performance.now();
   }
 
   back(): void {
@@ -47,7 +53,7 @@ class Nav {
 
   private show(page: Page): void {
     this.page = page;
-    this.changed_at = performance.now();
+    this.mark_changed();
   }
 }
 

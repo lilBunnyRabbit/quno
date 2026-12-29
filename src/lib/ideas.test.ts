@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_PROJECT, MAX_TEXT } from "./api";
 import { read_waiting } from "./db";
 import { IdeaStore, TooLong } from "./ideas.svelte";
+import { ideas_in } from "./states";
 
 let now = 0;
 
@@ -73,22 +74,22 @@ describe("IdeaStore", () => {
     expect((await reopened()).list.map(({ text }) => text)).toEqual(["second", "first"]);
   });
 
-  test("sent ideas leave the new ones and can come back", async () => {
+  test("ideas in another state leave the new ones and can come back", async () => {
     const store = await reopened();
     const one = await store.add("one", "webos");
     const two = await store.add("two", "webos");
     await store.set_state([one.id, two.id], "in_progress");
-    expect(store.in_view(false)).toEqual([]);
-    expect((await reopened()).in_view(true)).toMatchObject([
+    expect(ideas_in(store.list, "new")).toEqual([]);
+    expect(ideas_in((await reopened()).list, "in_progress")).toMatchObject([
       { text: "two", state: "in_progress", state_by: "owner", state_at: expect.any(Number) },
       { text: "one", state: "in_progress" },
     ]);
     await store.set_state([one.id], "new");
-    expect(store.in_view(false).map(({ id }) => id)).toEqual([one.id]);
-    expect((await reopened()).in_view(false)).toEqual(store.in_view(false));
+    expect(ideas_in(store.list, "new").map(({ id }) => id)).toEqual([one.id]);
+    expect(ideas_in((await reopened()).list, "new")).toEqual(ideas_in(store.list, "new"));
   });
 
-  test("marking does not count as an update, and a project with only sent ideas stays", async () => {
+  test("marking does not count as an update, and a project without new ideas stays", async () => {
     const store = await reopened();
     const one = await store.add("one", "webos");
     await store.add("two", "harepin");
@@ -99,24 +100,24 @@ describe("IdeaStore", () => {
     expect(store.projects).toEqual(before);
   });
 
-  test("editing a sent idea, and undoing that, keeps it sent", async () => {
+  test("editing an idea, and undoing that, keeps its state", async () => {
     const store = await reopened();
     const one = await store.add("one", "webos");
     await store.set_state([one.id], "in_progress");
-    const sent = store.find(one.id)!;
+    const marked = store.find(one.id)!;
     const { before, after } = await store.edit(one, "one, edited", "life");
-    expect((await reopened()).find(one.id)).toEqual({ ...sent, text: "one, edited", project: "life", updated: after.updated });
+    expect((await reopened()).find(one.id)).toEqual({ ...marked, text: "one, edited", project: "life", updated: after.updated });
     expect(await store.undo_edit({ before, after })).toEqual({ undone: 2, total: 2 });
-    expect((await reopened()).find(one.id)).toEqual(sent);
+    expect((await reopened()).find(one.id)).toEqual(marked);
   });
 
-  test("a deleted sent idea comes back as sent", async () => {
+  test("a deleted idea comes back in its state", async () => {
     const store = await reopened();
     const one = await store.add("one", "");
     await store.set_state([one.id], "in_progress");
-    const sent = store.find(one.id)!;
+    const marked = store.find(one.id)!;
     await store.bring_back((await store.remove(one.id))!);
-    expect((await reopened()).list).toEqual([sent]);
+    expect((await reopened()).list).toEqual([marked]);
   });
 
   test("marking keeps an edit made in another window and leaves deleted ideas deleted", async () => {
@@ -170,14 +171,14 @@ describe("IdeaStore", () => {
     expect((await reopened()).list).toEqual([one]);
   });
 
-  test("marking as sent leaves a state that arrived meanwhile, and Undo touches only what was marked", async () => {
+  test("marking the new ones leaves a state that arrived meanwhile, and Undo touches only what was marked", async () => {
     const store = await reopened();
     const one = await store.add("one", "");
     const two = await store.add("two", "");
     await store.set_state([two.id], "done");
-    const marked = (await store.set_state([one.id, two.id], "in_progress", "new")).map(({ id }) => id);
-    expect(marked).toEqual([one.id]);
-    await store.set_state(marked, "new", "in_progress");
+    const before = await store.set_state([one.id, two.id], "in_progress", "new");
+    expect(before.map(({ id }) => id)).toEqual([one.id]);
+    expect(await store.undo_state(before, "in_progress")).toEqual({ undone: 1, total: 1 });
     expect((await reopened()).list).toMatchObject([{ text: "two", state: "done" }, { text: "one", state: "new" }]);
   });
 
@@ -207,8 +208,8 @@ describe("IdeaStore", () => {
         throw new DOMException("full", "QuotaExceededError");
       });
     await expect(store.set_state([one.id, two.id], "in_progress")).rejects.toThrow();
-    expect(store.in_view(true)).toEqual([]);
-    expect((await reopened()).in_view(true)).toEqual([]);
+    expect(ideas_in(store.list, "in_progress")).toEqual([]);
+    expect(ideas_in((await reopened()).list, "in_progress")).toEqual([]);
   });
 
   test("a save does not reorder the write screen's projects, entering it does", async () => {

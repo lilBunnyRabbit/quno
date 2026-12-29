@@ -68,8 +68,8 @@
         type="text"
         enterkeyhint="search"
         autocomplete="off"
-        aria-label="Search new and sent ideas"
-        placeholder="Search new and sent"
+        aria-label="Search all ideas"
+        placeholder="Search all ideas"
       />
     </form>
   {/snippet}
@@ -86,7 +86,7 @@
 <div {@attach keep_scroll} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
   <ul class="mx-auto grid max-w-2xl gap-3 px-4 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
     {#each shown as idea (idea.id)}
-      <IdeaCard {idea} mark_sent onclick={() => open(idea.id)} />
+      <IdeaCard {idea} show_state onclick={() => open(idea.id)} />
     {:else}
       <li class="px-1 text-pretty text-foreground/80">Nothing found{place}.</li>
     {/each}

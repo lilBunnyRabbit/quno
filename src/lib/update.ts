@@ -9,9 +9,9 @@ export async function keep_updated(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   let outdated = false;
 
-  // Sharing hides the app, and a restart would lose the question whether the shared ideas count as sent.
+  // Sharing hides the app, and a restart would lose the question whether to mark the shared ideas as in progress.
   // So does fetching the token from a password manager, which would lose the login screen.
-  const can_restart = () => document.hidden && nav.page.name !== "export" && nav.page.name !== "sync";
+  const can_restart = () => document.hidden && nav.page.name !== "select" && nav.page.name !== "sync";
 
   const reload_if_hidden = () => {
     if (outdated && can_restart()) location.reload();

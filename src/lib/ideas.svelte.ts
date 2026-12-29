@@ -1,5 +1,5 @@
 import { MAX_PROJECT, MAX_TEXT, type Fields, type State } from "./api";
-import { change_ideas, is_sent, read_ideas, type Idea, type Written } from "./db";
+import { change_ideas, read_ideas, type Idea, type Written } from "./db";
 import { name_key } from "./project_name";
 import { clean_name, find_project, list_projects } from "./projects";
 
@@ -70,10 +70,6 @@ export class IdeaStore {
 
   find(id: string): Idea | undefined {
     return this.list.find((idea) => idea.id === id);
-  }
-
-  in_view(sent: boolean): Idea[] {
-    return this.list.filter((idea) => is_sent(idea) === sent);
   }
 
   async add(text: string, project: string): Promise<Idea> {
@@ -165,6 +161,18 @@ export class IdeaStore {
         : undefined,
     );
     return written.flatMap(({ before }) => before ?? []);
+  }
+
+  /** Gives each idea the state it has in `before`. One whose state was set again since `state` was set keeps it. */
+  async undo_state(before: readonly Idea[], state: State): Promise<Undone> {
+    const earlier = new Map(before.map((idea) => [idea.id, idea.state]));
+    const state_at = Date.now();
+    const written = await this.change([...earlier.keys()], (stored, id) => {
+      if (stored?.state !== state || stored.state_by !== "owner") return undefined;
+      const fields = { state: earlier.get(id) };
+      return { idea: { ...stored, state: earlier.get(id)!, state_at }, fields };
+    });
+    return { undone: written.length, total: before.length };
   }
 
   private resolve(project: string): string {

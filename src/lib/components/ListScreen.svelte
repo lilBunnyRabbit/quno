@@ -8,22 +8,24 @@
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
+  import { ideas_in, VIEWS, type View } from "$lib/states";
   import Button from "./Button.svelte";
   import IdeaCard from "./IdeaCard.svelte";
   import NoIdeas from "./NoIdeas.svelte";
   import ProjectFilter from "./ProjectFilter.svelte";
   import ScreenHeader from "./ScreenHeader.svelte";
+  import StateButton from "./StateButton.svelte";
   import Toast from "./Toast.svelte";
 
   interface Props {
-    sent: boolean;
+    view: View;
     filter: string | null;
     onfilter: (project: string | null) => void;
   }
 
-  const { sent, filter, onfilter }: Props = $props();
+  const { view, filter, onfilter }: Props = $props();
 
-  const from = $derived(ideas.in_view(sent));
+  const from = $derived(ideas_in(ideas.list, view));
   const shown = $derived(filter === null ? from : from.filter((idea) => idea.project === filter));
   let scroller: HTMLElement;
 
@@ -37,8 +39,8 @@
     scroller.scrollTop = 0;
   }
 
-  function change_view(sent: boolean) {
-    nav.replace({ name: "list", sent });
+  function change_view(view: View) {
+    nav.replace({ name: "list", view });
     scroller.scrollTop = 0;
   }
 
@@ -48,22 +50,17 @@
   }
 </script>
 
-{#snippet views()}
-  <div class="flex rounded-lg bg-background-darker p-1" role="group" aria-label="Show">
-    {#each [false, true] as value (value)}
-      <button
-        type="button"
-        aria-pressed={value === sent}
-        class="h-9 min-w-18 rounded-sm px-4 text-[0.9375rem] font-medium text-foreground/80 aria-pressed:bg-background-lightest aria-pressed:text-foreground"
-        onclick={() => change_view(value)}
-      >
-        {value ? "Sent" : "New"}
-      </button>
-    {/each}
-  </div>
+{#snippet state()}
+  <StateButton
+    title="Show ideas"
+    choices={VIEWS}
+    selected={view}
+    count={(choice) => ideas_in(ideas.list, choice, filter).length}
+    onpick={change_view}
+  />
 {/snippet}
 
-<ScreenHeader title="Ideas" controls={ideas.list.length ? views : undefined}>
+<ScreenHeader title="Ideas" controls={ideas.list.length ? state : undefined}>
   {#if ideas.list.length}
     <Button variant="quiet" class="ml-auto" aria-label="Search ideas" onclick={() => nav.open({ name: "search" })}>
       <MagnifyingGlassIcon class="size-5" weight="bold" />
@@ -81,9 +78,9 @@
 >
   <ul class="mx-auto grid max-w-2xl gap-3 px-4 pt-1 pb-6">
     {#each shown as idea (idea.id)}
-      <IdeaCard {idea} onclick={() => nav.open({ name: "edit", id: idea.id })} />
+      <IdeaCard {idea} show_state={view === "all"} onclick={() => nav.open({ name: "edit", id: idea.id })} />
     {:else}
-      <li class="px-1 text-pretty text-foreground/80"><NoIdeas {sent} {filter} /></li>
+      <li class="px-1 text-pretty text-foreground/80"><NoIdeas {view} {filter} /></li>
     {/each}
     <li class="flex justify-center">
       <Button variant="quiet" class="text-ui! text-foreground/80" onclick={() => nav.open({ name: "sync" })}>
@@ -102,7 +99,7 @@
       <PlusIcon class="size-5" weight="bold" />New idea
     </Button>
     {#if from.length}
-      <Button onclick={() => nav.open({ name: "export", sent })}>Export</Button>
+      <Button onclick={() => nav.open({ name: "select", view })}>Select</Button>
     {/if}
   </div>
 </div>
