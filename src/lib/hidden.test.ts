@@ -67,11 +67,10 @@ test("offline there are no switches until trying again works", async () => {
   expect(agents.known).toBe(false);
 });
 
-test("a switch moves only after the answer, and one change runs at a time", async () => {
+test("a switch moves only after the answer, and asking waits for it", async () => {
   await opened();
   const done = agents.set("webos", true);
   expect(agents.is_hidden("webos")).toBe(false);
-  void agents.set("harepin", true);
   void agents.ask();
   expect(requests).toHaveLength(2);
   expect(JSON.parse(requests[1].body!)).toEqual({ project: "webos", hidden: true });
@@ -123,6 +122,11 @@ test("a late answer does not overwrite a newer one", async () => {
 
 test("a 401 means logged out, and so does a sync that finds it out", async () => {
   await opened();
+  sync.login = "out";
+  expect(agents.known).toBe(false);
+  sync.login = "in";
+  expect(agents.known).toBe(true);
+
   const done = agents.set("webos", true);
   requests[1].refuse(401);
   await done;
@@ -137,6 +141,28 @@ test("an answer after leaving the screen changes nothing", async () => {
   await opened("webos");
   expect(agents.known).toBe(false);
   expect(sync.login).toBe("out");
+});
+
+test("a change still says how it ended after leaving the screen", async () => {
+  await opened();
+  const change = () => {
+    const agents = new HiddenProjects(sync, () => projects);
+    const done = agents.set("webos", true);
+    agents.close();
+    return done;
+  };
+  const arrived = change();
+  requests.at(-1)!.answer(["webos"]);
+  expect(await arrived).toBe(true);
+
+  for (const [answer, result] of [[["webos"], true], [[], false], [null, null]] as const) {
+    const done = change();
+    requests.at(-1)!.lose();
+    await settle();
+    if (answer) requests.at(-1)!.answer([...answer]);
+    else requests.at(-1)!.lose();
+    expect(await done).toBe(result);
+  }
 });
 
 test("rows keep their place while the screen is open", async () => {

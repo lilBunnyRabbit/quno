@@ -16,7 +16,7 @@ function unique_names(names: readonly string[]): string[] {
 export class HiddenProjects {
   /** Whether a request runs whose answer will be shown. */
   asking = $state(false);
-  /** Whether a change waits for its answer. Only one runs at a time, so that answers cannot cross. */
+  /** Whether a change waits for its answer. The screen starts no other one until then, so that answers cannot cross. */
   saving = $state(false);
   /** Why the last request failed, for the owner. */
   problem = $state("");
@@ -28,6 +28,7 @@ export class HiddenProjects {
   readonly projects = $derived.by(() => unique_names([...this.listed, ...this.current()]));
 
   private latest = 0;
+  private closed = false;
 
   constructor(
     private readonly sync: Pick<Sync, "login">,
@@ -44,42 +45,48 @@ export class HiddenProjects {
     if (!this.saving) await this.request("GET");
   }
 
-  /** Returns false when the server still has it the other way. */
-  async set(project: string, hidden: boolean): Promise<boolean> {
-    if (this.saving) return true;
+  /** Returns whether the server has it this way now, or null when it did not say. Also after `close`. */
+  async set(project: string, hidden: boolean): Promise<boolean | null> {
     this.saving = true;
     try {
-      await this.request("POST", { project, hidden });
-      return !this.known || this.is_hidden(project) === hidden;
+      const keys = await this.request("POST", { project, hidden });
+      return keys && keys.has(name_key(project)) === hidden;
     } finally {
       this.saving = false;
     }
   }
 
-  /** Answers that are still on their way change nothing any more. */
+  /** Answers that are still on their way change nothing on the screen any more. */
   close(): void {
-    this.latest++;
+    this.closed = true;
   }
 
-  private async request(method: "GET" | "POST", change?: HiddenChange): Promise<void> {
+  private async request(method: "GET" | "POST", change?: HiddenChange): Promise<ReadonlySet<string> | null> {
     const number = ++this.latest;
+    const is_shown = () => number === this.latest && !this.closed;
     this.asking = true;
     try {
       const { hidden } = await call<HiddenAnswer>(method, "hidden", change);
-      if (number !== this.latest) return;
-      this.listed = unique_names([...this.projects, ...hidden]);
-      this.keys = new Set(hidden.map(name_key));
-      this.sync.login = "in";
-      this.problem = "";
+      const keys = new Set(hidden.map(name_key));
+      if (is_shown()) {
+        this.listed = unique_names([...this.projects, ...hidden]);
+        this.keys = keys;
+        this.sync.login = "in";
+        this.problem = "";
+        this.asking = false;
+      }
+      return keys;
     } catch (error) {
-      if (number !== this.latest) return;
       const logged_out = has_status(error, 401);
       // The change may have arrived all the same.
       if (method === "POST" && !logged_out) return await this.request("GET");
-      if (logged_out) this.sync.login = "out";
-      this.keys = null;
-      this.problem = (error as Failure).message;
+      if (is_shown()) {
+        if (logged_out) this.sync.login = "out";
+        this.keys = null;
+        this.problem = (error as Failure).message;
+        this.asking = false;
+      }
+      return null;
     }
-    this.asking = false;
   }
 }

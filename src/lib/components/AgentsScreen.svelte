@@ -11,12 +11,21 @@
   const agents = new HiddenProjects(sync, () => ideas.projects.map(({ name }) => name));
   const ask = () => void agents.ask();
 
+  let left = false;
+
   ask();
-  onDestroy(() => agents.close());
+  onDestroy(() => {
+    left = true;
+    agents.close();
+  });
 
   async function toggle(project: string) {
+    if (agents.saving) return;
     const hide = !agents.is_hidden(project);
-    if (!(await agents.set(project, hide))) toasts.error(`Couldn't ${hide ? "hide" : "show"} it. Try again.`);
+    const done = await agents.set(project, hide);
+    if (done === false) toasts.error(`Couldn't ${hide ? "hide" : "show"} it. Try again.`);
+    // The screen itself would have said so.
+    else if (done === null && left) toasts.error("No answer from the server. Check what agents can see.");
   }
 </script>
 
