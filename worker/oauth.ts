@@ -17,6 +17,11 @@ interface Connection {
 
 export const is_chatgpt = (address: string | null): boolean => address !== null && URL.canParse(address) && new URL(address).origin === CHATGPT;
 
+const FIXED_CLIENT = `${CHATGPT}/oauth/client.json`;
+
+/** ChatGPT names itself with the fixed document, or with one that has an id of the connection in its path. */
+export const is_client = (id: string | null): boolean => is_chatgpt(id) && /^https:\/\/[^/]+\/oauth\/([^/?#]+\/)?client\.json$/.test(id!);
+
 async function require_connection({ marker }: Connection, env: Env): Promise<void> {
   const found = await env.DB.prepare("SELECT 1 FROM agents WHERE token_hash = ?").bind(marker).first();
   if (!found) throw new OAuthError("invalid_grant", { description: "This connection has ended. Connect again." });
@@ -34,9 +39,9 @@ export const oauth_server = (origin: string) =>
     clientIdMetadataDocumentFallback: {
       // Runs before the document is fetched, at the token endpoint too, so nobody can make the Worker call other hosts.
       eligible(client_id) {
-        if (!is_chatgpt(client_id)) throw new Error("not ChatGPT");
+        if (!is_client(client_id)) throw new Error("not ChatGPT");
         // ChatGPT answers for any made-up id under /oauth/, and a copy of each would use up the store's daily writes.
-        return client_id === `${CHATGPT}/oauth/client.json`;
+        return client_id === FIXED_CLIENT;
       },
     },
     tokenExchangeCallback: ({ props, env }) => require_connection(props, env),

@@ -210,6 +210,9 @@ test("only ChatGPT gets the page, and others never get a redirect or a request f
     { client_id: "https://chatgpt.com.crumb.test/client.json" },
     { client_id: "https://chatgpt.com@crumb.test/client.json" },
     { client_id: "http://chatgpt.com/oauth/client.json" },
+    { client_id: `${CHATGPT}/download` },
+    { client_id: `${CHATGPT}/oauth/a/b/client.json` },
+    { client_id: `${CLIENT}?x` },
     { client_id: "some-id" },
     { client_id: undefined },
     { redirect_uri: ELSEWHERE },
@@ -228,6 +231,7 @@ test("only ChatGPT gets the page, and others never get a redirect or a request f
   const assertion = `x.${Buffer.from(JSON.stringify({ iss: "https://crumb.test/client.json" })).toString("base64url")}.x`;
   for (const values of [
     { client_id: "https://crumb.test/client.json" },
+    { client_id: `${CHATGPT}/download` },
     { client_id: undefined, client_assertion: assertion, client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" },
   ]) {
     expect((await exchange("owner:x:x", values)).status).toBe(401);

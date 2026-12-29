@@ -1,5 +1,5 @@
 import { AuthorizationError, authorizationErrorRedirect, CimdFetchError, type ConsentDescription } from "@cloudflare/workers-oauth-provider";
-import { CHATGPT, connect, is_chatgpt, new_connection, OAUTH_SCOPE, oauth_server } from "./oauth";
+import { CHATGPT, connect, is_chatgpt, is_client, new_connection, OAUTH_SCOPE, oauth_server } from "./oauth";
 import { ApiError, require_own_origin } from "./respond";
 import { is_owner_token, limit_token_tries } from "./sessions";
 
@@ -162,7 +162,7 @@ async function answer(request: Request, url: URL, env: Env): Promise<Response> {
 export async function serve_approval(request: Request, url: URL, env: Env): Promise<Response> {
   if (request.method === "POST") require_own_origin(request, url);
   // Before anything else, because errors in the rest of the request are sent to the redirect address.
-  if (!is_chatgpt(url.searchParams.get("client_id")) || !is_chatgpt(url.searchParams.get("redirect_uri"))) {
+  if (!is_client(url.searchParams.get("client_id")) || !is_chatgpt(url.searchParams.get("redirect_uri"))) {
     throw new ApiError(400, "refused_client", "Only ChatGPT can connect here.");
   }
   try {
