@@ -10,6 +10,7 @@
   import { count_ideas, iso_day } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { to_markdown } from "$lib/markdown";
+  import { nav } from "$lib/nav.svelte";
   import { ideas_in, VIEW_NAMES, type View } from "$lib/states";
   import { sync } from "$lib/sync.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -71,7 +72,8 @@
   async function mark() {
     if (!asking || just_asked()) return;
     const asked = asking;
-    // Cleared first: a second tap would find nothing left in New and replace the Undo.
+    // The second half of a double tap would replace the Undo, or press the export button that comes back here.
+    nav.mark_changed();
     asking = null;
     if (!(await move(asked.ids, "in_progress", "new"))) asking = asked;
   }
