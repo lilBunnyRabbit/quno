@@ -15,6 +15,7 @@ class Failure extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    readonly timed_out = false,
   ) {
     super(message);
   }
@@ -34,8 +35,8 @@ async function call<T>(method: "GET" | "POST", path: string, body?: object): Pro
       if (error instanceof SyntaxError) return undefined;
       throw error;
     });
-  } catch {
-    throw new Failure(NO_CONNECTION);
+  } catch (error) {
+    throw new Failure(NO_CONNECTION, undefined, error instanceof DOMException && error.name === "TimeoutError");
   }
   if (response.ok && answer) return answer as T;
   const { error } = (answer ?? {}) as { error?: { message: string } };
@@ -58,6 +59,8 @@ function next_batch(waiting: readonly Waiting[], limit: number): Waiting[] {
 export class Sync {
   /** Unknown until the server has answered, because the page cannot read the session cookie. */
   login = $state<"unknown" | "in" | "out">("unknown");
+  /** Whether a run has finished since the login, so this device has all ideas. */
+  complete = $state(false);
   /** How many changes were still unsent after the last run, so a save that is sent right away shows nothing. */
   waiting = $state(0);
   /** Why the last run failed, for the owner. */
@@ -76,6 +79,8 @@ export class Sync {
 
   private running?: Promise<void>;
   private again = false;
+  /** How many changes to send at once. Kept between runs, so a connection too slow for one batch gets a smaller one. */
+  private limit = MAX_CHANGES;
 
   constructor(private readonly ideas: IdeaStore) {}
 
@@ -105,6 +110,7 @@ export class Sync {
       return `${(error as Failure).message} Try again later.`;
     }
     this.login = "in";
+    this.complete = false;
     this.problem = "";
     // The screen that comes next then has the projects from the server, unless they take long.
     await Promise.race([this.run(), new Promise((resolve) => setTimeout(resolve, FIRST_RUN_MS))]);
@@ -145,6 +151,7 @@ export class Sync {
       await this.send();
       await this.receive();
       this.login = "in";
+      this.complete = true;
       this.problem = "";
     } catch (error) {
       if (has_status(error, 401)) this.login = "out";
@@ -169,20 +176,22 @@ export class Sync {
 
   /** The server applies a request completely or not at all, so a refused one is cut down until the bad change is alone. */
   private async send(): Promise<void> {
-    let limit = MAX_CHANGES;
     for (;;) {
       const waiting = (await read_waiting()).filter(({ refused }) => refused === undefined);
-      const batch = next_batch(waiting, limit);
-      if (!batch.length) return;
+      const batch = next_batch(waiting, this.limit);
+      if (!batch.length) {
+        this.limit = MAX_CHANGES;
+        return;
+      }
       try {
         await call("POST", "changes", { changes: batch.map(({ change }) => change) });
       } catch (error) {
-        if (!has_status(error, 400, 413, 422)) throw error;
-        if (batch.length > 1) {
-          limit = Math.ceil(batch.length / 2);
-        } else {
+        const refused = has_status(error, 400, 413, 422);
+        if (refused || (error instanceof Failure && error.timed_out)) this.limit = Math.ceil(batch.length / 2);
+        if (!refused) throw error;
+        if (batch.length === 1) {
           await refuse_waiting(batch[0], error.message.replace(/^changes\[0]\.?/, ""));
-          limit = MAX_CHANGES;
+          this.limit = MAX_CHANGES;
         }
         continue;
       }

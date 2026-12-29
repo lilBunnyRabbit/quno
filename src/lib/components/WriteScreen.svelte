@@ -1,6 +1,8 @@
 <script lang="ts">
   import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
+  import type { Idea } from "$lib/db";
   import { draft } from "$lib/draft.svelte";
+  import { show_undone } from "$lib/edits";
   import { count_new } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
@@ -17,12 +19,15 @@
     const sent = draft.text;
     const idea = await ideas.add(sent, project);
     draft.set(draft.text.startsWith(sent) ? draft.text.slice(sent.length) : draft.text);
-    toasts.show(idea.project ? `Saved to ${idea.project}` : "Saved", { label: "Undo", run: () => undo(idea.id, sent) });
+    toasts.show(idea.project ? `Saved to ${idea.project}` : "Saved", { label: "Undo", run: () => undo(idea, sent) });
   }
 
-  async function undo(id: string, sent: string) {
+  async function undo(idea: Idea, sent: string) {
     try {
-      await ideas.remove(id);
+      if (!(await ideas.undo_add(idea))) {
+        show_undone({ undone: 0, total: 1 });
+        return;
+      }
     } catch {
       toasts.error("Couldn't undo. The idea is still saved.");
       return;
@@ -52,7 +57,7 @@
           {count_new(ideas.in_view(false).length)}
           <CaretRightIcon class="size-5" weight="bold" />
         </Button>
-      {:else if sync.login === "in" || (sync.login === "unknown" && sync.problem)}
+      {:else if !sync.waiting && (sync.login === "in" || (sync.login === "unknown" && sync.problem))}
         <!-- Without ideas there is no list, which has this link otherwise. -->
         <Button variant="quiet" class="text-ui! text-foreground/80" onclick={() => nav.open({ name: "sync" })}>
           Sync and login

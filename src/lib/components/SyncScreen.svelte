@@ -89,6 +89,8 @@
           {sync.problem} {waiting} Your ideas are saved on this device, and quno tries again on its own.
         {:else if sync.login === "unknown"}
           Connecting…
+        {:else if !sync.complete}
+          Getting your ideas…
         {:else}
           {waiting || (sync.refused.length ? "Everything else is synced." : "Everything is synced.")}
         {/if}

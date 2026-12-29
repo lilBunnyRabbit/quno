@@ -5,6 +5,7 @@
   import ShareNetworkIcon from "phosphor-svelte/lib/ShareNetworkIcon";
   import { SvelteSet } from "svelte/reactivity";
   import type { Idea } from "$lib/db";
+  import { show_undone } from "$lib/edits";
   import { count_ideas, iso_day } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
   import { to_markdown } from "$lib/markdown";
@@ -68,17 +69,27 @@
     const { ids } = asking;
     let marked: string[];
     try {
-      marked = await ideas.set_state(ids, "in_progress", "new");
+      marked = (await ideas.set_state(ids, "in_progress", "new")).map(({ id }) => id);
     } catch {
       toasts.error("Couldn't mark them as sent. Try again.");
       return;
     }
     asking = null;
     for (const id of ids) selected.delete(id);
-    toasts.show(`${count_ideas(marked.length)} marked as sent`, {
-      label: "Undo",
-      run: () => ideas.set_state(marked, "new", "in_progress").catch(() => toasts.error("Couldn't undo. They are still under Sent.")),
-    });
+    if (!marked.length) {
+      toasts.show("Not marked, no longer new");
+      return;
+    }
+    toasts.show(`${count_ideas(marked.length)} marked as sent`, { label: "Undo", run: () => undo_mark(marked) });
+  }
+
+  async function undo_mark(marked: string[]) {
+    try {
+      const undone = await ideas.set_state(marked, "new", "in_progress");
+      show_undone({ undone: undone.length, total: marked.length });
+    } catch {
+      toasts.error("Couldn't undo. They are still under Sent.");
+    }
   }
 
   async function copy() {

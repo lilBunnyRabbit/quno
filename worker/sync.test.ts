@@ -1,11 +1,12 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
-import type { Fields } from "../src/lib/api";
+import type { Fields, Idea } from "../src/lib/api";
 import { change_ideas, read_waiting } from "../src/lib/db";
-import { edits, leave_edit } from "../src/lib/edits";
+import { edits, keep_typed, leave_edit, move_to_new, save_left_edits, undo_delete } from "../src/lib/edits";
 import { IdeaStore, ideas } from "../src/lib/ideas.svelte";
 import { Sync } from "../src/lib/sync.svelte";
+import { toasts } from "../src/lib/toast.svelte";
 import { agent_sets, ORIGIN, reset, server, TOKEN } from "./test_server";
 
 type Mode = "online" | "offline" | "answer lost";
@@ -79,6 +80,7 @@ beforeEach(async () => {
   vi.stubGlobal("navigator", {
     locks: { request: (_: string, action: () => Promise<unknown>) => (last = last.then(action)) },
   });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
   vi.stubGlobal("fetch", (path: string, init: RequestInit) => phone.fetch(path, init));
 }, 60_000);
 
@@ -325,7 +327,6 @@ test("an idea whose first change was refused arrives whole once it is corrected"
 });
 
 test("an open idea that was not typed in does not overwrite newer text", async () => {
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
   const one = await logged_in(ideas);
   const opened = await one.ideas.add("old", "webos");
   await one.sync.run();
@@ -385,7 +386,7 @@ test("Undo of an edit returns to the text that arrived while the idea was open",
   await one.use();
   await one.sync.run();
   const { before, after } = await one.ideas.edit(opened, "typed", "webos");
-  await one.ideas.edit(after, before.text, before.project, before.updated);
+  await one.ideas.undo_edit({ before, after });
   await one.sync.run();
   expect(await rows()).toMatchObject([{ text: "newer" }]);
 });
@@ -413,4 +414,126 @@ test("a login clears the message of the run before it", async () => {
   };
   await one.sync.log_in(TOKEN);
   expect(problem).toBe("");
+});
+
+/** The app's own store on one device and a second device, both with the same idea. */
+async function two_with(text: string, project: string) {
+  const one = await logged_in(ideas);
+  const idea = await one.ideas.add(text, project);
+  await one.sync.run();
+  const two = await logged_in();
+  await one.use();
+  /** Something the second device does, up to where the first one has received it. */
+  const elsewhere = async (action: (store: IdeaStore, idea: Idea) => Promise<unknown>) => {
+    await two.use();
+    await two.sync.run();
+    await action(two.ideas, two.ideas.find(idea.id)!);
+    await two.sync.run();
+    await one.use();
+    await one.sync.run();
+  };
+  /** Both devices and the server agree on the idea. */
+  const everywhere = async (expected: Partial<Idea>) => {
+    await one.sync.run();
+    expect(one.ideas.find(idea.id)).toMatchObject(expected);
+    expect(await rows()).toMatchObject([expected]);
+    await two.use();
+    await two.sync.run();
+    expect(two.ideas.find(idea.id)).toMatchObject(expected);
+    await one.use();
+  };
+  return { one, idea, elsewhere, everywhere };
+}
+
+const NOT_UNDONE = "Not undone, there are newer changes";
+
+test("text typed and taken back does not overwrite newer text at the next start", async () => {
+  const { idea, elsewhere, everywhere } = await two_with("old", "webos");
+  keep_typed(idea, "oldx");
+  keep_typed(idea, "old");
+  await elsewhere((store, there) => store.edit(there, "newer", "webos"));
+  await save_left_edits();
+  await everywhere({ text: "newer" });
+});
+
+test("Undo of an edit leaves newer text from another device alone and says so", async () => {
+  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
+  await leave_edit(idea, "typed here");
+  const undo = toasts.current!.action!;
+  await one.sync.run();
+  await elsewhere((store, there) => store.edit(there, "newer", "webos"));
+  await undo.run();
+  await everywhere({ text: "newer", project: "webos" });
+  expect(toasts.current?.text).toBe(NOT_UNDONE);
+});
+
+test("Undo of an edit takes back only the field that has nothing newer", async () => {
+  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
+  await leave_edit(idea, "typed here", "life");
+  const undo = toasts.current!.action!;
+  await one.sync.run();
+  await elsewhere((store, there) => store.edit(there, "newer", "life"));
+  await undo.run();
+  await everywhere({ text: "newer", project: "webos" });
+  expect(toasts.current?.text).toBe("Undone, but newer changes are kept");
+});
+
+test("Undo of an edit does not bring back an idea that was deleted elsewhere since", async () => {
+  const { one, idea, elsewhere } = await two_with("old", "webos");
+  await leave_edit(idea, "typed here");
+  const undo = toasts.current!.action!;
+  await one.sync.run();
+  await elsewhere((store) => store.remove(idea.id));
+  await undo.run();
+  await one.sync.run();
+  expect(one.texts()).toEqual([]);
+  expect(await rows()).toMatchObject([{ deleted_at: expect.any(Number) }]);
+  expect(toasts.current?.text).toBe(NOT_UNDONE);
+});
+
+test("Undo of a move to New leaves a newer state alone and says so", async () => {
+  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
+  await one.ideas.set_state([idea.id], "in_progress");
+  await move_to_new(idea.id);
+  const undo = toasts.current!.action!;
+  await one.sync.run();
+  await elsewhere((store) => store.set_state([idea.id], "done"));
+  await undo.run();
+  await everywhere({ state: "done" });
+  expect(toasts.current?.text).toBe(NOT_UNDONE);
+});
+
+test("Undo of a new idea leaves it when another device changed it", async () => {
+  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
+  await elsewhere((store, there) => store.edit(there, "newer", "webos"));
+  expect(await one.ideas.undo_add(idea)).toBe(false);
+  await everywhere({ text: "newer" });
+});
+
+test("a batch too slow for the connection is sent in smaller ones", async () => {
+  const one = await logged_in();
+  for (let count = 0; count < 8; count++) await one.ideas.add(`idea ${count}`, "");
+  const sizes: number[] = [];
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    const size = init.body ? JSON.parse(init.body as string).changes.length : 0;
+    sizes.push(size);
+    if (size > 2) throw new DOMException("slow", "TimeoutError");
+    return phone.fetch(path, init);
+  });
+  await one.sync.run();
+  await one.sync.run();
+  await one.sync.run();
+  expect(sizes).toEqual([8, 4, 2, 2, 2, 2, 0]);
+  expect(await rows()).toHaveLength(8);
+});
+
+test("Undo of a delete keeps what another device changed", async () => {
+  const { one, idea, elsewhere, everywhere } = await two_with("old", "webos");
+  const removed = await one.ideas.remove(idea.id);
+  await elsewhere(async (store) => {
+    await store.bring_back({ ...idea });
+    await store.edit(store.find(idea.id)!, "newer", "life");
+  });
+  await undo_delete(removed!);
+  await everywhere({ text: "newer", project: "life" });
 });

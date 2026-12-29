@@ -106,7 +106,7 @@ describe("IdeaStore", () => {
     const sent = store.find(one.id)!;
     const { before, after } = await store.edit(one, "one, edited", "life");
     expect((await reopened()).find(one.id)).toEqual({ ...sent, text: "one, edited", project: "life", updated: after.updated });
-    await store.edit(after, before.text, before.project, before.updated);
+    expect(await store.undo_edit({ before, after })).toEqual({ undone: 2, total: 2 });
     expect((await reopened()).find(one.id)).toEqual(sent);
   });
 
@@ -175,7 +175,7 @@ describe("IdeaStore", () => {
     const one = await store.add("one", "");
     const two = await store.add("two", "");
     await store.set_state([two.id], "done");
-    const marked = await store.set_state([one.id, two.id], "in_progress", "new");
+    const marked = (await store.set_state([one.id, two.id], "in_progress", "new")).map(({ id }) => id);
     expect(marked).toEqual([one.id]);
     await store.set_state(marked, "new", "in_progress");
     expect((await reopened()).list).toMatchObject([{ text: "two", state: "done" }, { text: "one", state: "new" }]);

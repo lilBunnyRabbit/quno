@@ -1,6 +1,6 @@
 import type { Idea } from "./db";
 import { draft } from "./draft.svelte";
-import { ideas, TooLong, type Edit } from "./ideas.svelte";
+import { ideas, TooLong, type Edit, type Undone } from "./ideas.svelte";
 import { nav } from "./nav.svelte";
 import { toasts, type ToastAction } from "./toast.svelte";
 import { add_shared } from "./shared";
@@ -44,6 +44,12 @@ export class Edits {
 
 export const edits = new Edits();
 
+/** Keeps what was typed into an open idea until it is saved. Typing that was taken back must not count as an edit later. */
+export function keep_typed(opened: Idea, text: string): void {
+  if (text.trim() === opened.text) edits.drop(opened.id);
+  else edits.set(opened.id, text);
+}
+
 export async function save_edit(seen: Idea, text: string, project: string): Promise<Edit> {
   const done = await ideas.edit(seen, text, project);
   // The idea may have been opened again and typed in while this was saving.
@@ -69,18 +75,34 @@ async function settle(before: Idea, text: string, project = before.project): Pro
   }
 }
 
+/** An Undo never overwrites what is newer than the action it takes back, so it can do less than its button promises. */
+export function show_undone({ undone, total }: Undone): void {
+  if (undone < total) toasts.show(undone ? "Undone, but newer changes are kept" : "Not undone, there are newer changes");
+}
+
 const undo = (done: Edit[]): ToastAction => ({
   label: "Undo",
   run: async () => {
+    const sum: Undone = { undone: 0, total: 0 };
     try {
-      for (const { before, after } of done) await ideas.edit(after, before.text, before.project, before.updated);
+      for (const edit of done) {
+        const { undone, total } = await ideas.undo_edit(edit);
+        sum.undone += undone;
+        sum.total += total;
+      }
     } catch {
       toasts.error("Couldn't undo. Your changes are still saved.");
+      return;
     }
+    show_undone(sum);
   },
 });
 
 export function show_saved(...done: Edit[]): void {
+  if (done.every(({ before, after }) => before.text === after.text && before.project === after.project)) {
+    toasts.show("Nothing changed");
+    return;
+  }
   toasts.show(done.length === 1 ? "Changes saved" : `Changes to ${done.length} ideas saved`, undo(done));
 }
 
@@ -114,6 +136,16 @@ export async function undo_delete(idea: Idea, typed?: string): Promise<void> {
   if (typeof outcome === "object" && "failed" in outcome) show_failed(idea.id, outcome.failed);
 }
 
+/** For an idea that was deleted on another device before this text could be saved. */
+function move_to_draft(id: string, text: string): void {
+  draft.set(add_shared(draft.text, text.trim()));
+  edits.drop(id);
+}
+
+function show_moved(): void {
+  toasts.error("An idea with unsaved changes was deleted on another device. Your text is on the write screen.");
+}
+
 /** Closing the app counts as leaving too: saves what it cut short, and tries again what failed before. */
 export async function save_left_edits(): Promise<void> {
   if (!ideas.readable) return;
@@ -126,9 +158,7 @@ export async function save_left_edits(): Promise<void> {
     // An idea opened since the start saves itself when it is left.
     if (text === undefined || is_open(id)) continue;
     if (!idea) {
-      // Deleted on another device before this text could be saved.
-      draft.set(add_shared(draft.text, text.trim()));
-      edits.drop(id);
+      move_to_draft(id, text);
       moved = true;
       continue;
     }
@@ -138,13 +168,43 @@ export async function save_left_edits(): Promise<void> {
     else if (!is_open(id)) saved.push(outcome);
   }
   // Said first, because it is not repeated: a failed save is tried again and reported at the next start.
-  if (moved) toasts.error("An idea with unsaved changes was deleted on another device. Your text is on the write screen.");
+  if (moved) show_moved();
   else if (failed) show_failed(...failed);
   else if (saved.length) show_saved(...saved);
 }
 
+export async function move_to_new(id: string): Promise<void> {
+  let before: Idea | undefined;
+  try {
+    [before] = await ideas.set_state([id], "new");
+  } catch {
+    toasts.error("Couldn't move the idea to New");
+    return;
+  }
+  // Another window or device was first.
+  if (!before) return;
+  const { state } = before;
+  toasts.show("Moved to New", {
+    label: "Undo",
+    run: async () => {
+      try {
+        const undone = await ideas.set_state([id], state, "new");
+        show_undone({ undone: undone.length, total: 1 });
+      } catch {
+        toasts.error("Couldn't undo. The idea is still in New.");
+      }
+    },
+  });
+}
+
 /** Opens an idea with its unsaved text. */
 function resume_edit(id: string): void {
+  const text = edits.get(id);
+  if (!ideas.find(id) && text !== undefined) {
+    move_to_draft(id, text);
+    show_moved();
+    return;
+  }
   if (nav.page.name === "write") nav.open({ name: "list" });
   nav.open({ name: "edit", id });
 }

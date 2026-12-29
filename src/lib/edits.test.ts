@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Idea } from "./db";
 import { MAX_TEXT } from "./api";
 import { draft } from "./draft.svelte";
-import { Edits, edits, leave_edit, save_left_edits, undo_delete } from "./edits";
+import { Edits, edits, leave_edit, save_left_edits, show_saved, undo_delete } from "./edits";
 import { ideas } from "./ideas.svelte";
 import { nav } from "./nav.svelte";
 import { toasts } from "./toast.svelte";
@@ -134,6 +134,23 @@ describe("leaving an edit", () => {
     expect(ideas.find(idea.id)).toEqual(idea);
     expect(edits.get(idea.id)).toBe(long);
     expect(toasts.current).toMatchObject({ text: expect.stringContaining("at most 50,000"), error: true });
+  });
+
+  test("Keep editing puts the text in the draft when the idea is gone by then", async () => {
+    fail_saves();
+    await leave_edit(idea, "typed");
+    vi.restoreAllMocks();
+    await ideas.remove(idea.id);
+    await toasts.current?.action?.run();
+    expect(draft.text).toBe("typed");
+    expect(edits.ids()).toEqual([]);
+    expect(toasts.current?.text).toContain("deleted on another device");
+    draft.set("");
+  });
+
+  test("an edit without a change offers no Undo", () => {
+    show_saved({ before: idea, after: idea });
+    expect(toasts.current).toEqual({ text: "Nothing changed", action: undefined, error: false });
   });
 
   test("Undo of a delete brings back text that was not saved yet", async () => {

@@ -22,6 +22,11 @@ export interface Edit {
   after: Idea;
 }
 
+export interface Undone {
+  undone: number;
+  total: number;
+}
+
 /** Every change is written to the database first; a rejected call leaves the list as it was. */
 export class IdeaStore {
   list = $state.raw<Idea[]>([]);
@@ -102,6 +107,40 @@ export class IdeaStore {
     return { before, after: { ...before, ...fields } };
   }
 
+  /**
+   * Takes back what the edit wrote. A field that holds something newer by now stays, and so does a delete.
+   * Returns how many fields the edit had changed and how many of them are undone.
+   */
+  async undo_edit({ before, after }: Edit): Promise<Undone> {
+    const text = before.text !== after.text;
+    const project = before.project !== after.project;
+    const fields: Fields = {};
+    await this.change([after.id], (stored) => {
+      if (!stored) return undefined;
+      if (text && stored.text === after.text) fields.text = before.text;
+      if (project && name_key(stored.project) === name_key(after.project)) fields.project = before.project;
+      if (fields.text === undefined && fields.project === undefined) return undefined;
+      if (stored.updated === after.updated) fields.updated = before.updated;
+      return { idea: { ...stored, ...fields }, fields };
+    });
+    return {
+      undone: Number(fields.text !== undefined) + Number(fields.project !== undefined),
+      total: Number(text) + Number(project),
+    };
+  }
+
+  /** Deletes an idea right after it was added. Returns false when it has changed since: then it stays. */
+  async undo_add(added: Idea): Promise<boolean> {
+    let changed = false;
+    await this.change([added.id], (stored) => {
+      if (!stored) return undefined;
+      changed =
+        stored.text !== added.text || stored.state !== added.state || name_key(stored.project) !== name_key(added.project);
+      return changed ? undefined : { idea: null, fields: { deleted: true } };
+    });
+    return !changed;
+  }
+
   /** Returns the idea as it was, for `bring_back`. */
   async remove(id: string): Promise<Idea | undefined> {
     const [removed] = await this.change([id], (stored) => stored && { idea: null, fields: { deleted: true } });
@@ -116,16 +155,16 @@ export class IdeaStore {
 
   /**
    * The projects of the ideas do not count as updated. With `from`, ideas that got another state meanwhile keep it.
-   * Returns the ids that were changed.
+   * Returns the changed ideas as they were.
    */
-  async set_state(ids: readonly string[], state: State, from?: State): Promise<string[]> {
+  async set_state(ids: readonly string[], state: State, from?: State): Promise<Idea[]> {
     const state_at = Date.now();
     const written = await this.change(ids, (stored) =>
       stored && stored.state !== state && (!from || stored.state === from)
         ? { idea: { ...stored, state, state_by: "owner", state_at }, fields: { state } }
         : undefined,
     );
-    return written.map(({ id }) => id);
+    return written.flatMap(({ before }) => before ?? []);
   }
 
   private resolve(project: string): string {

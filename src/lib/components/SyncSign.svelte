@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { count_changes } from "$lib/format";
   import { nav } from "$lib/nav.svelte";
   import { sync } from "$lib/sync.svelte";
   import Button from "./Button.svelte";
@@ -9,9 +8,9 @@
     sync.login === "out"
       ? "Log in to sync"
       : refused
-        ? `${count_changes(refused)} refused`
+        ? `${refused} refused`
         : sync.waiting
-          ? `${sync.waiting} waiting to sync`
+          ? `${sync.waiting} waiting`
           : "",
   );
 </script>

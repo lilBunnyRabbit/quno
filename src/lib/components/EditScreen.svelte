@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { is_sent } from "$lib/db";
-  import { edits, leave_edit, leave_failed_delete, save_edit, show_saved, undo_delete } from "$lib/edits";
+  import { edits, keep_typed, leave_edit, leave_failed_delete, move_to_new, save_edit, show_saved, undo_delete } from "$lib/edits";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
@@ -32,7 +32,7 @@
 
   function change(next: string) {
     text = next;
-    edits.set(id, next);
+    if (idea) keep_typed(idea, next);
   }
 
   async function save(project: string) {
@@ -49,20 +49,6 @@
     finished = true;
     nav.back();
     show_saved(saved);
-  }
-
-  async function make_new() {
-    const state = ideas.find(id)?.state ?? "new";
-    try {
-      await ideas.set_state([id], "new");
-    } catch {
-      toasts.error("Couldn't move the idea to New");
-      return;
-    }
-    toasts.show("Moved to New", {
-      label: "Undo",
-      run: () => ideas.set_state([id], state).catch(() => toasts.error("Couldn't undo. The idea is still in New.")),
-    });
   }
 
   async function remove() {
@@ -104,7 +90,7 @@
   {#snippet header()}
     <ScreenHeader title={sent ? "Sent idea" : "Edit idea"}>
       {#if sent}
-        <Button variant="quiet" onmousedown={(event) => event.preventDefault()} onclick={make_new}>Move to New</Button>
+        <Button variant="quiet" onmousedown={(event) => event.preventDefault()} onclick={() => move_to_new(id)}>Move to New</Button>
       {/if}
       <Button variant="danger" onclick={remove}>Delete</Button>
     </ScreenHeader>
