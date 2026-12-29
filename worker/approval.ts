@@ -157,7 +157,7 @@ async function answer(request: Request, url: URL, env: Env): Promise<Response> {
 
 /**
  * Shows the page that asks the owner, and takes the answer. The page posts to its own address, so the request of the
- * client is checked again with the answer and nothing is stored for people who only open the page.
+ * client is checked again with the answer, and people who only open the page cannot fill the store.
  */
 export async function serve_approval(request: Request, url: URL, env: Env): Promise<Response> {
   if (request.method === "POST") require_own_origin(request, url);

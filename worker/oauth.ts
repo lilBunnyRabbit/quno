@@ -35,7 +35,8 @@ export const oauth_server = (origin: string) =>
       // Runs before the document is fetched, at the token endpoint too, so nobody can make the Worker call other hosts.
       eligible(client_id) {
         if (!is_chatgpt(client_id)) throw new Error("not ChatGPT");
-        return true;
+        // ChatGPT answers for any made-up id under /oauth/, and a copy of each would use up the store's daily writes.
+        return client_id === `${CHATGPT}/oauth/client.json`;
       },
     },
     tokenExchangeCallback: ({ props, env }) => require_connection(props, env),

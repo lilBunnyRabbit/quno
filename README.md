@@ -47,7 +47,7 @@ Run it outside of a Claude Code session. Claude Code keeps its own copy of the t
 
 ### ChatGPT
 
-ChatGPT connects with a login instead of a fixed token, and only to the live address. In ChatGPT, turn on developer mode, add a connector with the address `https://quno.lilbunnyrabbit.workers.dev/mcp` and choose OAuth. It opens a page of quno that says what ChatGPT may do. Type the token you log in with, then choose Allow. ChatGPT does not get that token.
+ChatGPT connects with a login instead of a fixed token, and only to the live address. If you have used quno in this browser before, open it first and update it: switch to another tab for a moment, then reload. An old copy would show the app in place of the page below. In ChatGPT, turn on developer mode, add a connector with the address `https://quno.lilbunnyrabbit.workers.dev/mcp` and choose OAuth. It opens a page of quno that says what ChatGPT may do. Type the token you log in with, then choose Allow. ChatGPT does not get that token.
 
 ChatGPT can do the same as other agents, and is called `chatgpt` in the list and on the ideas. There is one connection: allowing again ends the earlier one. It also ends after 90 days without use. To disconnect, which works at once:
 

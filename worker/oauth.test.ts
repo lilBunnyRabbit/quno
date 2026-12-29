@@ -182,7 +182,7 @@ test.each(VARIANTS)("ChatGPT finds the login, connects as $client_id and works o
   for (const { _meta } of listed.result.tools) expect(_meta).toMatchObject({ securitySchemes: [{ type: "oauth2", scopes: ["ideas"] }] });
 });
 
-test("the page is locked down, says who asks and stores nothing", async () => {
+test("the page is locked down, says who asks and stores nothing about the request", async () => {
   client_name = '<img src=x onerror="alert(1)"> & Co';
   const response = await open_page({ state: '"><script>' });
   expect(response.status).toBe(200);
@@ -196,7 +196,11 @@ test("the page is locked down, says who asks and stores nothing", async () => {
   expect(html).toContain("chatgpt.com");
   expect(html).toContain("&#60;img src=x onerror=&#34;alert(1)&#34;&#62; &#38; Co");
   expect(html).not.toMatch(/<script|<img/);
-  expect((await kv_keys()).filter((key) => !key.startsWith("cimd:"))).toEqual([]);
+
+  // Only a copy of the one fixed client document, for when ChatGPT's host is down.
+  expect((await open_page(VARIANTS[1])).status).toBe(200);
+  await exchange("owner:x:x", VARIANTS[1]);
+  expect(await kv_keys()).toEqual([expect.stringMatching(/^cimd:/)]);
   expect(await manage("list")).toBe("There are no agents.");
 });
 
