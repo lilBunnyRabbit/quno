@@ -16,6 +16,7 @@
   import ScreenHeader from "./ScreenHeader.svelte";
   import StateButton from "./StateButton.svelte";
   import Toast from "./Toast.svelte";
+  import UpdateSign from "./UpdateSign.svelte";
 
   interface Props {
     view: View;
@@ -61,6 +62,7 @@
 {/snippet}
 
 <ScreenHeader title="Ideas" controls={ideas.list.length ? state : undefined}>
+  <UpdateSign />
   {#if ideas.list.length}
     <Button variant="quiet" class="ml-auto" aria-label="Search ideas" onclick={() => nav.open({ name: "search" })}>
       <MagnifyingGlassIcon class="size-5" weight="bold" />

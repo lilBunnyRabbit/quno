@@ -1,6 +1,7 @@
 import { MAX_CHANGES, type ChangesPage } from "./api";
 import { forget_waiting, read_seq, read_waiting, refuse_waiting, retry_refused, store_answer, type Waiting } from "./db";
 import { ideas, type IdeaStore } from "./ideas.svelte";
+import { saving } from "./saving.svelte";
 
 const TIMEOUT_MS = 30_000;
 const FIRST_RUN_MS = 3000;
@@ -21,7 +22,12 @@ export class Failure extends Error {
   }
 }
 
-export async function call<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
+export function call<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
+  const answer = request<T>(method, path, body);
+  return method === "POST" ? saving.during(answer) : answer;
+}
+
+async function request<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
   let response: Response;
   let answer: unknown;
   try {

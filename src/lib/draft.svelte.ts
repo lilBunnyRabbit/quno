@@ -8,6 +8,11 @@ class Draft {
     this.text = text;
     write_unsaved("quno.draft", text);
   }
+
+  /** False when the storage refused the text, or when another window has written its own there since. */
+  is_kept(): boolean {
+    return !this.text.trim() || read_unsaved("quno.draft") === this.text;
+  }
 }
 
 export const draft = new Draft();

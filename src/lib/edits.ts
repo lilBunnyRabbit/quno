@@ -32,6 +32,12 @@ export class Edits {
     if (this.texts.delete(id)) this.write();
   }
 
+  /** False when the storage refused a text, or when another window has written its own there since. */
+  are_kept(): boolean {
+    const stored = this.read();
+    return [...this.texts].every(([id, text]) => stored.get(id) === text);
+  }
+
   private read(): Map<string, string> {
     try {
       return new Map(JSON.parse(read_unsaved("quno.edits")) as [string, string][]);

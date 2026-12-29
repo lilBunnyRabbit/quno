@@ -2,6 +2,7 @@ import { MAX_PROJECT, MAX_TEXT, type Fields, type State } from "./api";
 import { change_ideas, read_ideas, type Idea, type Written } from "./db";
 import { name_key } from "./project_name";
 import { clean_name, find_project, list_projects } from "./projects";
+import { saving } from "./saving.svelte";
 
 const newest_first = (ideas: Idea[]): Idea[] => ideas.sort((a, b) => b.created - a.created);
 
@@ -180,7 +181,7 @@ export class IdeaStore {
   }
 
   private async change(...args: Parameters<typeof change_ideas>): ReturnType<typeof change_ideas> {
-    const written = await change_ideas(...args);
+    const written = await saving.during(change_ideas(...args));
     if (written.length) {
       this.show(written);
       this.on_change();
