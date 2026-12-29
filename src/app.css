@@ -24,6 +24,10 @@
   --color-primary: oklch(0.745 0.0699 122.47);
   --color-cottontail: oklch(0.949 0.0939 122.47);
   --color-error: oklch(0.745 0.1398 30);
+  --color-state-new: oklch(0.79 0.085 235);
+  --color-state-in-progress: oklch(0.81 0.12 78);
+  --color-state-done: oklch(0.75 0.095 168);
+  --color-state-dropped: oklch(0.66 0.012 230);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --text-ui: 0.8125rem;
@@ -55,6 +59,29 @@
       translate: 0 100%;
     }
   }
+}
+
+/* Opens at its button: below, above or beside it, whichever has room. As a last resort it is cut and scrolls. */
+@utility state-menu {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  @supports (position-area: bottom) {
+    inset: auto;
+    margin: 0.125rem 0 0.5rem;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block, --beside, --cut-below;
+  }
+}
+
+@position-try --beside {
+  position-area: span-all right;
+  margin: 0.5rem;
+}
+
+@position-try --cut-below {
+  position-area: bottom span-right;
+  max-height: calc(100% - 0.625rem);
 }
 
 @layer base {

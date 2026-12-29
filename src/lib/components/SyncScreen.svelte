@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
+  import { set_state } from "$lib/edits";
   import { count_changes } from "$lib/format";
   import { nav } from "$lib/nav.svelte";
   import { sync } from "$lib/sync.svelte";
@@ -125,7 +126,11 @@
           </p>
           <ul class="grid gap-3">
             {#each sync.refused as { idea, reason }, index (index)}
-              <IdeaCard {idea} onclick={() => nav.open({ name: "edit", id: idea.id })} />
+              <IdeaCard
+                {idea}
+                onclick={() => nav.open({ name: "edit", id: idea.id })}
+                onstate={(state) => set_state([idea.id], state)}
+              />
               <li class="-mt-1 px-1 text-ui text-error wrap-anywhere">Reason: {reason}</li>
             {/each}
           </ul>

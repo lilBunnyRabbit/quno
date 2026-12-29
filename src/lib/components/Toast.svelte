@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { nav } from "$lib/nav.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Button from "./Button.svelte";
+  import StateBadge from "./StateBadge.svelte";
 </script>
 
 <!-- Sits on top of the screen's bottom bar without taking space, clear of the header and the buttons. -->
@@ -12,7 +14,7 @@
     onmousedown={(event) => event.preventDefault()}
   >
     {#if toasts.current}
-      {@const { text, error, action } = toasts.current}
+      {@const { text, state, error, action } = toasts.current}
       {#key toasts.current}
         <div
           class={[
@@ -22,6 +24,7 @@
           ]}
         >
           <span class={["min-w-0", !error && "truncate"]}>{text}</span>
+          {#if state}<span class="ml-1 flex"><StateBadge {state} /></span>{/if}
           {#if action}
             <Button
               variant="quiet"
@@ -29,6 +32,8 @@
               onclick={() => {
                 const { run } = action;
                 toasts.hide();
+                // A second tap would press what the message covered.
+                nav.mark_changed();
                 void run();
               }}>{action.label}</Button
             >

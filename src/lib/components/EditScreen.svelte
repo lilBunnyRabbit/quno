@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { STATES } from "$lib/api";
   import { edits, keep_typed, leave_edit, leave_failed_delete, save_edit, set_state, show_saved, undo_delete } from "$lib/edits";
   import { when } from "$lib/format";
   import { ideas } from "$lib/ideas.svelte";
@@ -9,7 +8,7 @@
   import Button from "./Button.svelte";
   import IdeaEditor from "./IdeaEditor.svelte";
   import ScreenHeader from "./ScreenHeader.svelte";
-  import StateButton from "./StateButton.svelte";
+  import StateLabel from "./StateLabel.svelte";
 
   const props: { id: string } = $props();
 
@@ -88,24 +87,29 @@
   onsave={save}
 >
   {#snippet header()}
-    <ScreenHeader title="Edit idea">
-      {#if current}
-        <StateButton title="State" choices={STATES} selected={current.state} onpick={(state) => set_state([id], state)} />
-      {/if}
+    <!-- The state has its own row, and moves up in place of the title when the keyboard leaves little height. -->
+    <ScreenHeader title="Edit idea" class="flex-wrap short:min-h-11 short:flex-nowrap">
+      {#snippet controls()}
+        <span aria-hidden="true" class="flex min-h-15 flex-1 items-center text-lg font-semibold short:hidden">Edit idea</span>
+        {#if current}
+          <div class="order-last flex min-w-0 basis-full items-center gap-3 px-4 short:order-none short:flex-1 short:basis-0 short:px-0">
+            <StateLabel state={current.state} onpick={(state) => set_state([id], state)} />
+            {#if current.state_by !== null}
+              <p class="min-w-0 text-ui wrap-anywhere text-foreground/80 short:max-sm:hidden">
+                Set by {current.state_by === "owner" ? "you" : current.state_by}
+                {#if current.state_at !== null}<span class="block">{when(current.state_at)}</span>{/if}
+              </p>
+            {/if}
+          </div>
+        {/if}
+      {/snippet}
       <Button variant="danger" onclick={remove}>Delete</Button>
     </ScreenHeader>
   {/snippet}
   {#snippet details()}
-    {#if current && (current.state_by !== null || current.note)}
+    {#if current?.note}
       <div class="mx-auto max-h-32 w-full max-w-2xl shrink-0 overflow-y-auto px-5 pb-3 text-ui wrap-anywhere text-foreground/80 short:max-h-13">
-        {#if current.state_by !== null}
-          <p>
-            Set by {current.state_by === "owner" ? "you" : current.state_by}{current.state_at === null ? "" : ` · ${when(current.state_at)}`}
-          </p>
-        {/if}
-        {#if current.note}
-          <p class="mt-1 whitespace-pre-wrap">Agent's note: {current.note}</p>
-        {/if}
+        <p class="whitespace-pre-wrap">Agent's note: {current.note}</p>
       </div>
     {/if}
   {/snippet}

@@ -19,7 +19,7 @@ export interface Moment {
   saving: boolean;
   /** Whether all unsaved text is still there after a restart. */
   kept: boolean;
-  /** Whether a message or a sheet is open, which a restart would close. */
+  /** Whether a message, a sheet or a menu is open, which a restart would close. */
   covered: boolean;
 }
 
@@ -59,7 +59,7 @@ class Update {
           asked: this.asked,
           saving: saving.active,
           kept: this.kept(),
-          covered: toasts.current !== null || document.querySelector("dialog[open]") !== null,
+          covered: toasts.current !== null || document.querySelector("dialog[open], [popover]:popover-open") !== null,
         })
       : "wait",
   );

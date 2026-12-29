@@ -170,7 +170,7 @@ describe("setting states", () => {
     await ideas.set_state([two.id], "dropped");
     await ideas.set_state([three.id], "done");
     await set_state([idea.id, two.id, three.id], "done");
-    expect(toasts.current?.text).toBe("2 ideas moved to Done");
+    expect(toasts.current).toMatchObject({ text: "2 ideas now", state: "done" });
     const undo = toasts.current!.action!;
     toasts.hide();
     await undo.run();

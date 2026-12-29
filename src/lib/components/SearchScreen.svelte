@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import MagnifyingGlassIcon from "phosphor-svelte/lib/MagnifyingGlassIcon";
+  import { set_state } from "$lib/edits";
   import { ideas } from "$lib/ideas.svelte";
   import { nav } from "$lib/nav.svelte";
   import { search_ideas } from "$lib/search";
@@ -74,19 +75,22 @@
     </form>
   {/snippet}
 </ScreenHeader>
-<ProjectFilter
-  {filter}
-  {from}
-  onfilter={(project) => {
-    onfilter(project);
-    scroller.scrollTop = 0;
-  }}
-/>
+<div class="mx-auto flex w-full max-w-2xl shrink-0 px-4 pb-3">
+  <ProjectFilter
+    {filter}
+    {from}
+    show_count
+    onfilter={(project) => {
+      onfilter(project);
+      scroller.scrollTop = 0;
+    }}
+  />
+</div>
 
 <div {@attach keep_scroll} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
   <ul class="mx-auto grid max-w-2xl gap-3 px-4 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
     {#each shown as idea (idea.id)}
-      <IdeaCard {idea} show_state onclick={() => open(idea.id)} />
+      <IdeaCard {idea} onclick={() => open(idea.id)} onstate={(state) => set_state([idea.id], state)} />
     {:else}
       <li class="px-1 text-pretty text-foreground/80">Nothing found{place}.</li>
     {/each}

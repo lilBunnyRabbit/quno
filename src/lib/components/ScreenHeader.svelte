@@ -9,12 +9,15 @@
     /** Takes the title's place on screen. */
     controls?: Snippet;
     children?: Snippet;
+    class?: string;
   }
 
-  const { title, controls, children }: Props = $props();
+  const { title, controls, children, class: extra }: Props = $props();
 </script>
 
-<header class="mx-auto flex min-h-15 w-full max-w-2xl shrink-0 items-center gap-1 px-1 pt-[env(safe-area-inset-top)]">
+<header
+  class={["mx-auto flex min-h-15 w-full max-w-2xl shrink-0 items-center gap-1 px-1 pt-[env(safe-area-inset-top)]", extra]}
+>
   <Button variant="quiet" aria-label="Back" onclick={() => nav.back()}>
     <CaretLeftIcon class="size-5" weight="bold" />
   </Button>

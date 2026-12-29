@@ -1,3 +1,5 @@
+import type { State } from "./api";
+
 export interface ToastAction {
   label: string;
   run: () => unknown;
@@ -5,6 +7,8 @@ export interface ToastAction {
 
 interface ToastMessage {
   text: string;
+  /** Shown after the text, with its icon. */
+  state?: State;
   error: boolean;
   action?: ToastAction;
 }
@@ -17,6 +21,10 @@ class Toasts {
 
   show(text: string, action?: ToastAction): void {
     this.set({ text, action, error: false });
+  }
+
+  show_state(text: string, state: State, action: ToastAction): void {
+    this.set({ text, state, action, error: false });
   }
 
   error(text: string, action?: ToastAction): void {

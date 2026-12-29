@@ -13,7 +13,6 @@
   import IdeaEditor from "./IdeaEditor.svelte";
   import Mark from "./Mark.svelte";
   import SyncSign from "./SyncSign.svelte";
-  import UpdateSign from "./UpdateSign.svelte";
 
   ideas.refresh_recent();
 
@@ -47,11 +46,12 @@
 >
   {#snippet header()}
     <header
-      class="mx-auto flex min-h-15 w-full max-w-2xl shrink-0 items-center gap-2.5 pt-[env(safe-area-inset-top)] pr-1 pl-4 short:min-h-11"
+      class="group mx-auto flex min-h-15 w-full max-w-2xl shrink-0 items-center gap-2.5 pt-[env(safe-area-inset-top)] pr-1 pl-4 short:min-h-11"
     >
       <Mark class="size-6 text-primary" />
-      <h1 class="text-lg font-semibold">quno</h1>
-      <div class="flex min-w-0 flex-1"><SyncSign /><UpdateSign /></div>
+      <!-- On a narrow phone the sign needs the room of the name. -->
+      <h1 class="text-lg font-semibold max-[23.5rem]:group-has-data-sign:sr-only">quno</h1>
+      <div class="flex min-w-0 flex-1"><SyncSign /></div>
       {#if !ideas.readable}
         <p class="pr-3 text-ui text-error">Can't read your saved ideas</p>
       {:else if ideas.list.length}

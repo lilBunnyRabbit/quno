@@ -197,6 +197,8 @@ export function still_new(exported: readonly Idea[]): Idea[] {
 /** Sets the state of the ideas, with `from` only of those still in that state. Returns false when it failed. */
 export async function set_state(ids: readonly string[], state: State, from?: State): Promise<boolean> {
   let before: Idea[];
+  // The second half of a double tap must not press what takes the place of the button, now or when the ideas have moved.
+  nav.mark_changed();
   try {
     before = await ideas.set_state(ids, state, from);
   } catch {
@@ -207,14 +209,14 @@ export async function set_state(ids: readonly string[], state: State, from?: Sta
     toasts.show("Nothing changed");
     return true;
   }
-  const name = VIEW_NAMES[state];
-  toasts.show(`${count_ideas(before.length)} moved to ${name}`, {
+  nav.mark_changed();
+  toasts.show_state(before.length === 1 ? "Now" : `${count_ideas(before.length)} now`, state, {
     label: "Undo",
     run: async () => {
       try {
         show_undone(await ideas.undo_state(before, state));
       } catch {
-        toasts.error(`Couldn't undo. Still in ${name}.`);
+        toasts.error(`Couldn't undo. Still in ${VIEW_NAMES[state]}.`);
       }
     },
   });
