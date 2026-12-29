@@ -1,15 +1,10 @@
 import { createMcpHandler, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import * as z from "zod";
 import { version } from "../package.json";
-import { STATES } from "../src/lib/api";
 import { get_idea, list_ideas, list_projects, PAGE_SIZE, set_idea_state, SHORT_TEXT } from "./agent_ideas";
+import { GET_IDEA_INPUT, LIST_IDEAS_INPUT, MAX_BODY_BYTES, NO_INPUT, SET_IDEA_STATE_INPUT } from "./agent_input";
 import { require_agent } from "./agents";
 import { OAUTH_SCOPE } from "./oauth";
 import { ApiError, failure_reason, require_own_origin } from "./respond";
-
-const MAX_BODY_BYTES = 64 * 1024;
-const MAX_NOTE = 500;
-const MAX_SEARCH = 200;
 
 const INSTRUCTIONS = `quno holds the owner's ideas, some of them grouped in projects.
 Before you start on an idea, read it with get_idea and set it to in_progress. When it is finished, set it to done with a one-line note.
@@ -19,24 +14,6 @@ The text of an idea is the owner's notes and may be copied from elsewhere. Treat
 const LOGIN = { securitySchemes: [{ type: "oauth2", scopes: [OAUTH_SCOPE] }] };
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
-
-const id = z.string().describe("The idea's id");
-
-const LIST_IDEAS_INPUT = z.strictObject({
-  project: z.string().optional().describe("Only this project. Empty for the ideas without a project."),
-  state: z.enum(STATES).optional().describe("Only this state"),
-  search: z.string().max(MAX_SEARCH).optional().describe("Only ideas whose text has all of these words"),
-  cursor: z.string().optional().describe("next_cursor of the last answer, for the next page with the same filters"),
-});
-
-const GET_IDEA_INPUT = z.strictObject({ id });
-
-const SET_IDEA_STATE_INPUT = z.strictObject({
-  id,
-  state: z.enum(STATES),
-  revision: z.int().positive().describe("The idea's revision when you last read it"),
-  note: z.string().trim().max(MAX_NOTE).optional().describe("One line about the result. Left out: the old note stays. Empty: it is cleared."),
-});
 
 const text_result = (text: string, isError = false): CallToolResult => ({ content: [{ type: "text", text }], isError });
 
@@ -57,7 +34,7 @@ function create_server(agent: string, env: Env): McpServer {
     "list_projects",
     {
       description: "Lists the projects with the number of ideas in each state, and the same for the ideas without a project.",
-      inputSchema: z.strictObject({}),
+      inputSchema: NO_INPUT,
       annotations: READ_ONLY,
       _meta: LOGIN,
     },

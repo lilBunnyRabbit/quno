@@ -30,7 +30,7 @@ export function require_own_origin(request: Request, url: URL): void {
 export const failure_reason = (error: unknown): string =>
   error instanceof Error && error.message.startsWith("D1_ERROR") ? error.message : "unexpected error";
 
-export async function read_json(request: Request): Promise<unknown> {
+export async function read_json(request: Pick<Body, "json">): Promise<unknown> {
   try {
     return await request.json();
   } catch {

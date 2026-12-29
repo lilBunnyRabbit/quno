@@ -1,3 +1,4 @@
+import { serve_agent_api } from "./agent_api";
 import { error_page, serve_approval } from "./approval";
 import { list_changes, save_changes } from "./changes";
 import { list_hidden, set_hidden } from "./hidden";
@@ -10,6 +11,7 @@ async function handle(request: Request, url: URL, env: Env, ctx: ExecutionContex
   const route = `${request.method} ${url.pathname}`;
 
   if (url.pathname === "/mcp") return serve_agent(request, url, env);
+  if (url.pathname.startsWith("/agent/")) return serve_agent_api(request, url, env);
 
   switch (route) {
     case "GET /authorize":

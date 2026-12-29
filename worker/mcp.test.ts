@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, expect, test } from "vitest";
@@ -294,6 +294,9 @@ test("the token command adds, lists and removes agents", async () => {
     const content = readFileSync(file, "utf8");
     const [, added] = content.match(/"Bearer ([0-9a-f]{64})"/)!;
     expect(printed).toContain(file);
+    const token_file = join(folder, "Codex-1.txt");
+    expect(printed).toContain(token_file);
+    expect(readFileSync(token_file, "utf8")).toBe(added);
     expect(printed).not.toContain(added);
     expect(JSON.stringify(await run_sql("SELECT * FROM agents"))).not.toContain(added);
     expect((await mcp(added, "tools/list")).status).toBe(200);
@@ -302,6 +305,7 @@ test("the token command adds, lists and removes agents", async () => {
     await expect(manage(["add", "codex-1"])).rejects.toThrow("already an agent");
     await expect(manage(["add", "Codex-1"])).rejects.toThrow("already an agent");
     expect(readFileSync(file, "utf8")).toBe(content);
+    expect(readFileSync(token_file, "utf8")).toBe(added);
 
     for (const name of ["", "owner", "OWNER", "a b", "a'b", "a;b", "../a", "-a", "Črt", "a\n", "x".repeat(33)]) {
       await expect(manage(["add", name]), name).rejects.toThrow();
@@ -310,12 +314,12 @@ test("the token command adds, lists and removes agents", async () => {
     for (const args of [[], ["list", "x"], ["show"], ["add", "a", "b"]]) await expect(manage(args)).rejects.toThrow("Usage");
     const broken = () => Promise.reject(new Error("no database"));
     await expect(manage(["add", "other"], broken)).rejects.toThrow("no database");
-    expect(readdirSync(folder)).toEqual(["Codex-1.json"]);
+    expect(readdirSync(folder)).toEqual(["Codex-1.json", "Codex-1.txt"]);
 
     await save({ id: "a", text: "one" });
     await use_tool(added, "set_idea_state", { id: "a", state: "done", revision: 1 });
     await manage(["remove", "codex-1"]);
-    expect(existsSync(file)).toBe(false);
+    expect(readdirSync(folder)).toEqual([]);
     expect((await mcp(added, "tools/list")).status).toBe(401);
     expect(await synced()).toMatchObject([{ state_by: "Codex-1" }]);
     await expect(manage(["remove", "codex-1"])).rejects.toThrow("no agent named");

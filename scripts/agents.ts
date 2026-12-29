@@ -23,6 +23,9 @@ export interface Target {
   run_sql: (sql: string) => Row[] | Promise<Row[]>;
 }
 
+/** The configuration for Claude Code, and the token alone for pasting. */
+const token_files = (folder: string, name: string): string[] => [join(folder, `${name}.json`), join(folder, `${name}.txt`)];
+
 /** The returned text gets printed, so it must never contain a token. */
 export async function manage_agents(args: string[], { url, server, folder, run_sql }: Target): Promise<string> {
   const [command, name = "", ...rest] = args;
@@ -41,7 +44,7 @@ export async function manage_agents(args: string[], { url, server, folder, run_s
   if (command === "remove") {
     const [removed] = await run_sql(`DELETE FROM agents WHERE name = '${name}' RETURNING name, token_hash`);
     if (!removed) throw new Error(`There is no agent named ${name}.`);
-    rmSync(join(folder, `${removed.name}.json`), { force: true });
+    for (const file of token_files(folder, String(removed.name))) rmSync(file, { force: true });
     // Connected by a login: the row holds a marker instead of a token's hash.
     if (String(removed.token_hash).startsWith("oauth:")) return `Removed ${removed.name}. It has no access any more. Remove quno in its own settings too.`;
     return `Removed ${removed.name}. Its token no longer works. To disconnect Claude Code: claude mcp remove --scope user ${server}`;
@@ -50,27 +53,34 @@ export async function manage_agents(args: string[], { url, server, folder, run_s
   if (name.toLowerCase() === "owner") throw new Error("The name owner stands for you. Choose another one.");
   const token = randomBytes(32).toString("hex");
   const token_hash = createHash("sha256").update(token).digest("hex");
-  const file = join(folder, `${name}.json`);
-  // The file of an agent that has the name already must stay as it is.
-  const new_file = `${file}.new`;
+  const [config_file, token_file] = token_files(folder, name);
+  const contents = [
+    [config_file, JSON.stringify({ type: "http", url, headers: { Authorization: `Bearer ${token}` } })],
+    [token_file, token],
+  ];
+  // The files of an agent that has the name already must stay as they are.
+  const new_file = (file: string): string => `${file}.new`;
   mkdirSync(folder, { recursive: true });
   try {
-    writeFileSync(new_file, JSON.stringify({ type: "http", url, headers: { Authorization: `Bearer ${token}` } }), { mode: 0o600 });
+    for (const [file, content] of contents) writeFileSync(new_file(file), content, { mode: 0o600 });
     const [added] = await run_sql(
       `INSERT INTO agents (name, token_hash) VALUES ('${name}', '${token_hash}') ON CONFLICT DO NOTHING RETURNING name`,
     );
     if (!added) throw new Error(`There is already an agent named ${name}.`);
-    renameSync(new_file, file);
+    for (const [file] of contents) renameSync(new_file(file), file);
   } finally {
-    rmSync(new_file, { force: true });
+    for (const [file] of contents) rmSync(new_file(file), { force: true });
   }
-  return `Added ${name}. Its token is in this file, which git ignores:
-  ${file}
+  return `Added ${name}. Its token is in these files, which git ignores:
+  ${config_file}
+  ${token_file}
 
 To connect Claude Code, run this outside of a Claude Code session, in PowerShell or a Unix shell:
-  cat "${file}" | claude mcp add-json --scope user ${server} -
+  cat "${config_file}" | claude mcp add-json --scope user ${server} -
 
-Claude Code keeps its own copy of the token, so you can delete the file after that.`;
+The second file has only the token, for pasting into the settings of a ChatGPT plugin. Never paste it into a chat.
+
+Both keep their own copy of the token, so you can delete the files after that.`;
 }
 
 function run_wrangler(sql: string, place: "--local" | "--remote"): Row[] {

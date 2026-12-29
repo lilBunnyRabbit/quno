@@ -10,7 +10,7 @@ export default defineConfig({
   resolve: { alias: { $lib: "/src/lib" } },
   server: {
     // The Worker accepts changes only from its own origin.
-    proxy: { "/api": TO_WORKER, "/mcp": TO_WORKER, "/authorize": TO_WORKER, "/oauth": TO_WORKER, "/.well-known": TO_WORKER },
+    proxy: { "/api": TO_WORKER, "/agent/": TO_WORKER, "/mcp": TO_WORKER, "/authorize": TO_WORKER, "/oauth": TO_WORKER, "/.well-known": TO_WORKER },
     // The first line repeats Vite's defaults, which this list replaces. The second holds tokens and local ideas.
     fs: { deny: [
       ".env", ".env.*", "*.{crt,pem}", "**/.git/**",
@@ -26,7 +26,7 @@ export default defineConfig({
       includeAssets: ["favicon.svg", "apple-touch-icon-180x180.png"],
       workbox: {
         globPatterns: ["**/*.{js,css,html,woff2,svg}"],
-        navigateFallbackDenylist: [/^\/(api|oauth|\.well-known)\//, /^\/(mcp|authorize)([/?]|$)/],
+        navigateFallbackDenylist: [/^\/(api|agent|oauth|\.well-known)\//, /^\/(mcp|authorize)([/?]|$)/],
       },
       manifest: {
         id: "/",
