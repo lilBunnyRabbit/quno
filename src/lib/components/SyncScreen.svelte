@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { count_changes } from "$lib/format";
   import { nav } from "$lib/nav.svelte";
   import { sync } from "$lib/sync.svelte";
@@ -12,6 +12,8 @@
   let token = $state("");
   let problem = $state("");
   let busy = $state(false);
+  let confirming = $state(false);
+  let everywhere = $state<HTMLElement>();
   let left = false;
 
   const waiting = $derived(
@@ -44,6 +46,24 @@
     busy = false;
     if (failed) toasts.error(failed);
     else toasts.show("Logged out. Your ideas stay on this device.");
+  }
+
+  async function log_out_everywhere() {
+    if (busy) return;
+    busy = true;
+    const failed = await sync.log_out_everywhere();
+    busy = false;
+    if (failed) toasts.error(failed);
+    else toasts.show("All devices are logged out. Your ideas stay on this device.");
+  }
+
+  /** The button that was tapped goes away, so the focus moves to the last one of what replaces it. */
+  async function confirm(open: boolean) {
+    // The second half of a double tap would press what took the button's place.
+    nav.mark_changed();
+    confirming = open;
+    await tick();
+    everywhere?.querySelector<HTMLElement>("button:last-of-type")?.focus();
   }
 </script>
 
@@ -115,6 +135,18 @@
         <div class="grid gap-2">
           <Button disabled={busy} onclick={log_out}>Log out</Button>
           <p class="px-1 text-center text-ui text-foreground/80">Your ideas stay on this device.</p>
+        </div>
+        <div bind:this={everywhere} class="grid gap-2" role="group" aria-labelledby={confirming ? "everywhere-hint" : undefined}>
+          {#if confirming}
+            <p id="everywhere-hint" class="px-1 pb-1 text-pretty">
+              Log out all devices? Every device has to log in again, this one too. Ideas already on a device stay there,
+              and agents stay connected.
+            </p>
+            <Button class="text-error" disabled={busy} onclick={log_out_everywhere}>Yes, log out all devices</Button>
+            <Button variant="quiet" disabled={busy} onclick={() => confirm(false)}>Cancel</Button>
+          {:else}
+            <Button variant="quiet" disabled={busy} onclick={() => confirm(true)}>Log out all devices</Button>
+          {/if}
         </div>
       {/if}
     {/if}

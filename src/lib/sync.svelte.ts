@@ -124,14 +124,31 @@ export class Sync {
     } catch (error) {
       if (!has_status(error, 401)) return `${(error as Failure).message} You are still logged in.`;
     }
-    this.login = "out";
-    void this.run();
+    this.now_out();
+    return "";
+  }
+
+  /** Ends the login of every device. Returns why it failed, or an empty string. */
+  async log_out_everywhere(): Promise<string> {
+    try {
+      await call("POST", "logout-everywhere");
+    } catch (error) {
+      if (!has_status(error, 401)) return `${(error as Failure).message} You are still logged in.`;
+      this.now_out();
+      return "This device was already logged out. Others may still be logged in: log in here, then try again.";
+    }
+    this.now_out();
     return "";
   }
 
   async retry(): Promise<void> {
     await retry_refused();
     await this.run();
+  }
+
+  private now_out(): void {
+    this.login = "out";
+    void this.run();
   }
 
   private async repeat(): Promise<void> {

@@ -235,6 +235,46 @@ test("a logged out device keeps its changes and sends them after login", async (
   expect(await rows()).toHaveLength(1);
 });
 
+test("a logout everywhere ends the login of another device, and both keep their changes", async () => {
+  const one = await logged_in();
+  const two = await logged_in();
+  await two.ideas.add("second", "");
+  await one.use();
+  one.mode = "offline";
+  await one.ideas.add("first", "");
+  expect(await one.sync.log_out_everywhere()).toBe("Can't reach the server. You are still logged in.");
+  expect(one.sync.login).toBe("in");
+
+  one.mode = "online";
+  expect(await one.sync.log_out_everywhere()).toBe("");
+  await one.sync.run();
+  expect(one.sync).toMatchObject({ login: "out", waiting: 1 });
+  expect(one.texts()).toEqual(["first"]);
+  expect(await one.sync.log_in(TOKEN)).toBe("");
+  expect(one.sync).toMatchObject({ login: "in", waiting: 0 });
+
+  await two.use();
+  expect(two.sync.login).toBe("in");
+  await two.sync.run();
+  expect(two.sync).toMatchObject({ login: "out", waiting: 1 });
+  expect(two.texts()).toEqual(["second"]);
+  expect(await two.sync.log_in(TOKEN)).toBe("");
+  expect(two.sync).toMatchObject({ login: "in", waiting: 0 });
+  expect(two.texts().sort()).toEqual(["first", "second"]);
+});
+
+test("a logout everywhere from a device that is no longer logged in says that it did nothing", async () => {
+  const one = await logged_in();
+  const two = await logged_in();
+  await one.use();
+  one.cookie = "";
+  expect(await one.sync.log_out_everywhere()).toContain("Others may still be logged in");
+  expect(one.sync.login).toBe("out");
+  await two.use();
+  await two.sync.run();
+  expect(two.sync.login).toBe("in");
+});
+
 test("login says what went wrong", async () => {
   const one = await new Phone().use();
   one.mode = "offline";
