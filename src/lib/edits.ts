@@ -108,7 +108,8 @@ const undo = (done: Edit[]): ToastAction => ({
 
 export function show_saved(...done: Edit[]): void {
   if (done.every(({ before, after }) => before.text === after.text && before.project === after.project)) {
-    toasts.show("Nothing changed");
+    // The Undo of a state that was set on the same screen stays.
+    if (!toasts.current?.action) toasts.show("Nothing changed");
     return;
   }
   toasts.show(done.length === 1 ? "Changes saved" : `Changes to ${done.length} ideas saved`, undo(done));

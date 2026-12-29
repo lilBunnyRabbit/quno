@@ -207,4 +207,11 @@ describe("setting states", () => {
     await leave_edit(idea, "still typing");
     expect(ideas.find(idea.id)).toMatchObject({ text: "still typing", state: "done" });
   });
+
+  test("saving without an edit right after keeps the Undo of the state", async () => {
+    await set_state([idea.id], "done");
+    show_saved({ before: idea, after: idea });
+    await toasts.current?.action?.run();
+    expect(states(idea)).toEqual(["new"]);
+  });
 });
